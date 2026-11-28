@@ -36,7 +36,7 @@ import {
   ThrownBall, MegaAura, RainbowStreak, MegaEmblem, rainbowBurst, BeamLine, WindStreaks, Ring, Glow, Pillar, iceShatter, electricBurst, waterSplash, AbilityFlare, TeraBurst, SpeechBubble, ShinySparkle, emitCount } from './effects.js';
 import { initAudio, sfx, playCry, preloadCries } from './audio.js';
 import { EMOTES } from './social.js';
-import { music, ARENA_TRACK, RAID_TRACKS } from './music.js';
+import { music, ARENA_TRACK, RAID_TRACKS, BATTLE_SONG_SECONDS, nextBattleSong } from './music.js';
 
 export const SWITCH_COOLDOWN = 15;
 const PANEL_W = 318;
@@ -190,7 +190,7 @@ export class Game {
       winner: null, buffered: null, megaQueued: 0, cinematic: null, switchCD: 0, foeSwitchCD: 0, switching: false,
       switchMenu: false, windsOn: false, winds: null, punchT: 0, punchDur: 1, punchAmt: 0, punchAt: null,
       weather: null, weatherT: 0, timedWeather: null, terrain: null, finale: null, showcase: null, popT: new Map(), lastUsed: { player: null, opponent: null },
-      musicT: 0, legendT: 0, ...freshField(),
+      musicT: 0, battleSong: null, ...freshField(),
     });
     this.ui.showSwitchMenu(false);
   }
@@ -342,16 +342,24 @@ export class Game {
     } else this.showcase = new Showcase(this);
   }
 
-  // Battle theme: the arena's own, or the legendary theme while a legendary or mythical Pokémon is out
-  // (held for a few seconds after it leaves so switches don't flip the music back and forth).
+  // Battle theme. A raid plays its legendary's own theme (a faster version in the final stage). Any other battle
+  // opens with its arena's theme and then moves through the others, shuffled, about every 45 seconds, so one short
+  // loop never plays for a whole battle.
   battleTrack(dt = 0, atStart = false) {
     if (this.raid || this.raidState) {
       const id=this.raid?.id??this.raidState.id,final=(this.raid?.stage??this.raidState.st??1)>=4;
       return RAID_TRACKS[id]?.[final?1:0]??(final?'raidRage':'raid');
     }
-    const legend = [this.player, this.opponent].some(m => m?.alive && (atStart || !m.hidden) && m.species.class !== 'regular');
-    this.legendT = legend ? 4 : Math.max(0, this.legendT - dt);
-    return this.legendT > 0 ? 'legend' : ARENA_TRACK[this.arena.theme?.id] ?? 'battle';
+    if (atStart || !this.battleSong) {
+      this.battleSong = ARENA_TRACK[this.arena.theme?.id] ?? 'battle';
+      this.recentSongs = [this.battleSong];
+      this.songT = 0;
+    } else if ((this.songT += dt) >= BATTLE_SONG_SECONDS) {
+      this.battleSong = nextBattleSong(this.recentSongs);
+      this.recentSongs = [...this.recentSongs, this.battleSong].slice(-3);
+      this.songT = 0;
+    }
+    return this.battleSong;
   }
 
   // Online: tells the other player's game what our Pokémon just did.
