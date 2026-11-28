@@ -54,6 +54,24 @@ const TRACKS = {
     lead: `B4 - D5 - G5 - - - | E5 - G5 - B5 - A5 G5 | A5 - - G5 E5 - C5 - | D5 - F#5 - A5 - - -
            B5 - A5 - G5 - D5 - | E5 - F#5 G5 B5 - - - | C6 - B5 A5 E5 - A5 - | F#5 - - - D5 - . .`,
   },
+  // Two calm 16-bar themes for the menu rotation. Lounge: slow F major, soft triangle lead.
+  lounge: {
+    bpm: 96, chords: ['F', 'Dm', 'A#', 'C', 'F', 'Am', 'A#', 'C', 'Dm', 'A#', 'F', 'C', 'A#', 'C', 'F', 'F'],
+    bass: 'R...O...', drums: 'k...h...', wave: 'triangle', vol: 0.13,
+    lead: `F5 - A5 - C6 - A5 - | D5 - F5 - A5 - - - | D5 - F5 - A#5 - A5 G5 | E5 - G5 - C6 - - -
+           A5 - C6 - F6 - E6 C6 | A5 - C6 - E6 - D6 C6 | D6 - - C6 A#5 - A5 G5 | G5 - - - C5 E5 G5 -
+           F5 - A5 - D6 - - C6 | A#5 - - A5 F5 - D5 F5 | A5 - C6 - F6 - - E6 | E6 - D6 C6 G5 - - -
+           F5 - A#5 - D6 - C6 A#5 | G5 - C6 - E6 - D6 C6 | A5 - - - F5 - A5 C6 | F6 - - - - - . .`,
+  },
+  // Stroll: easy-going D major, quiet square lead.
+  stroll: {
+    bpm: 112, chords: ['D', 'Bm', 'G', 'A', 'D', 'F#m', 'G', 'A', 'Em', 'A', 'D', 'Bm', 'G', 'A', 'D', 'D'],
+    bass: 'R...O...', drums: 'k.h...h.', wave: 'square', vol: 0.05,
+    lead: `F#5 . A5 . D6 - C#6 A5 | B5 - - A5 F#5 - D5 F#5 | G5 . B5 . D6 - B5 G5 | A5 - - - E5 - A5 C#6
+           D6 . F#6 . A6 - F#6 D6 | C#6 - - A5 F#5 - A5 C#6 | B5 - D6 - G6 - F#6 E6 | E6 - - - C#6 - A5 -
+           G5 - B5 - E6 - D6 B5 | C#6 - E6 - A6 - G6 E6 | F#6 - D6 A5 F#5 - A5 D6 | D6 - - B5 F#5 - - -
+           G5 - B5 D6 G6 - F#6 D6 | E6 - C#6 A5 E5 - A5 C#6 | D6 - - A5 F#5 - A5 - | D6 - - - - - . .`,
+  },
   battle: {
     bpm: 160, chords: ['Am', 'F', 'G', 'Em', 'Am', 'F', 'G', 'E'], bass: 'RRORRROR', drums: 'khskkhsh',
     lead: `A5 A5 E5 A5 C6 - B5 A5 | F5 - A5 C6 F6 - E6 C6 | D6 - B5 G5 D6 - B5 D6 | E6 - - B5 G5 - E5 G5
@@ -141,11 +159,18 @@ export const ARENA_TRACK = { mtSilver: 'battle', viridian: 'forest', cinnabar: '
 export const BATTLE_PLAYLIST = ['battle', 'forest', 'volcano', 'sea', 'league', 'legend', 'clash', 'rush', 'storm', 'rival'];
 export const BATTLE_SONG_SECONDS = 45;
 // The next theme: any other one from the playlist, avoiding the last few heard.
-export function nextBattleSong(recent = [], rand = Math.random) {
-  const fresh = BATTLE_PLAYLIST.filter(t => !recent.includes(t));
-  const pool = fresh.length ? fresh : BATTLE_PLAYLIST.filter(t => t !== recent.at(-1));
+export function nextSong(list, recent = [], rand = Math.random) {
+  const fresh = list.filter(t => !recent.includes(t));
+  const pool = fresh.length ? fresh : list.filter(t => t !== recent.at(-1));
   return pool[Math.floor(rand() * pool.length)];
 }
+export const nextBattleSong = (recent, rand) => nextSong(BATTLE_PLAYLIST, recent, rand);
+
+// Menus (the title screen, main menu and every other screen) rotate through calm themes the same way. A screen
+// asking for 'title' or 'menu' keeps whichever menu theme is already playing, so moving between screens never
+// restarts the music; after MENU_SONG_SECONDS it moves on to another, never one of the last two.
+export const MENU_PLAYLIST = ['title', 'menu', 'lounge', 'stroll'];
+export const MENU_SONG_SECONDS = 45;
 
 function compile(t) {
   const steps = t.lead.replace(/\|/g, ' ').trim().split(/\s+/);
@@ -180,6 +205,10 @@ export class Music {
 
   // Crossfades to a track; safe to call repeatedly (no-op if it is already playing).
   play(name) {
+    if (MENU_PLAYLIST.includes(name)) {
+      if (this.menu) name = this.menu.song;
+      else this.menu = { song: name, recent: [name], since: null };
+    } else this.menu = null;
     this.wanted = name;
     const ac = audioContext();
     if (!ac || !this.enabled) return;
@@ -227,6 +256,16 @@ export class Music {
   tick() {
     const ac = audioContext();
     if (!ac) return;
+    const m = this.menu;
+    if (m && this.enabled) {
+      m.since ??= ac.currentTime;
+      if (ac.currentTime - m.since >= MENU_SONG_SECONDS) {
+        m.song = nextSong(MENU_PLAYLIST, m.recent);
+        m.recent = [...m.recent, m.song].slice(-2);
+        m.since = ac.currentTime;
+        this.play(m.song);
+      }
+    }
     for (const t of this.tracks) {
       // After a frozen or hidden tab, skip the beats that are already past (keeping the song in time)
       // instead of creating audio for every one of them at once.

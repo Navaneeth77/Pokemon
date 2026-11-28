@@ -3,7 +3,7 @@ import '../server/shim.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game.js';
-import { BATTLE_PLAYLIST, BATTLE_SONG_SECONDS, ARENA_TRACK, RAID_TRACKS, nextBattleSong, trackInfo } from '../src/music.js';
+import { BATTLE_PLAYLIST, BATTLE_SONG_SECONDS, ARENA_TRACK, RAID_TRACKS, nextBattleSong, trackInfo, MENU_PLAYLIST, nextSong, Music } from '../src/music.js';
 
 test('every battle and raid theme exists; the four new themes run 16 bars before repeating', () => {
   for (const name of [...BATTLE_PLAYLIST, ...Object.values(ARENA_TRACK), ...Object.values(RAID_TRACKS).flat()]) assert.ok(trackInfo(name), name);
@@ -51,4 +51,25 @@ test('raids keep their legendary\'s own theme, faster in the final stage', () =>
   assert.equal(g.battleTrack(0.5), 'rayquazaRage');
   g.raid = { id: 'lugia', stage: 2 };
   assert.equal(g.battleTrack(0.5), 'lugiaRaid');
+});
+
+test('menus rotate through calm themes: moving between screens keeps the current one, a battle ends the rotation', () => {
+  for (const name of MENU_PLAYLIST) assert.ok(trackInfo(name), name);
+  for (const name of ['lounge', 'stroll']) assert.equal(trackInfo(name).steps, 128, name);
+  const m = new Music();
+  m.play('title');
+  assert.equal(m.menu.song, 'title');
+  m.play('menu');
+  assert.equal(m.wanted, 'title', 'another menu screen keeps the theme already playing');
+  m.menu.song = 'lounge';
+  m.play('title');
+  assert.equal(m.wanted, 'lounge', 'back on the title screen, still no restart');
+  m.play('clash');
+  assert.equal(m.menu, null, 'a battle theme ends the menu rotation');
+  m.play('menu');
+  assert.equal(m.wanted, 'menu', 'after a battle the menus start fresh with what they ask for');
+  for (let i = 0; i < 100; i++) {
+    const next = nextSong(MENU_PLAYLIST, ['menu', 'lounge']);
+    assert.ok(['title', 'stroll'].includes(next), next);
+  }
 });
