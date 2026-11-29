@@ -628,7 +628,7 @@ export class Game {
       if (!user.canAct() && !chain) return false;
       if (this.moveCD(user, id) > 0) return false;
       // Disable, Torment, Imprison, Gravity, a move's own conditions, confusion and infatuation (effects-extra.js).
-      if (moveBlocked(this, user, id, base)) return false;
+      if (moveBlocked(this, user, id, base)) { this.blockedMove = user; return false; }
     }
     if (base.ultimate) {
       user.ult = 0;
@@ -877,6 +877,10 @@ export class Game {
   }
 
   floatText(mon, text, color) {
+    // The same words on the same Pokémon within a moment show once (a retried press used to stack "IT FAILED!").
+    const last = mon.lastFloat;
+    if (last && last.text === text && (this.time ?? 0) - last.t < 0.35) return;
+    mon.lastFloat = { text, t: this.time ?? 0 };
     this.spawn(new FloatText(mon.x + rand(-4, 4), mon.y - mon.headZ - 14, text, color, 7));
   }
 
@@ -1178,9 +1182,12 @@ export class Game {
     initAudio();
     const id = this.player.moves[i];
     if (!id) return;
+    this.blockedMove = null;
     const ok = this.useMove(this.player, id);
-    // Presses during the last moments of a recovery are buffered instead of dropped.
-    if (!ok && this.player.alive && !this.switching && !this.player.charging && this.moveCD(this.player, id) <= 0.25) this.buffered = { i, t: 0.3 };
+    // Presses during the last moments of a recovery are buffered instead of dropped. A move that failed on its own
+    // condition (Dream Eater on a foe that's awake, Fling with nothing to fling…) isn't retried: it failed.
+    const blocked = this.blockedMove === this.player;
+    if (!ok && !blocked && this.player.alive && !this.switching && !this.player.charging && this.moveCD(this.player, id) <= 0.25) this.buffered = { i, t: 0.3 };
     else if (!ok) sfx.denied();
     this.ui.pressed(i, ok);
   }
@@ -1607,11 +1614,12 @@ export class Game {
         const b = this.buffered, id = p.moves[b.i];
         b.t -= dt;
         // A buffered hold starts charging if the key is still down; a released one (or a plain press) fires.
+        this.blockedMove = null;
         const started = b.hold && !b.released && MOVES[id]?.chargeable ? this.beginCharge(p, id) : this.useMove(p, id);
         if (started) {
           this.ui.pressed(b.i, true);
           this.buffered = null;
-        } else if (b.t <= 0) this.buffered = null;
+        } else if (b.t <= 0 || this.blockedMove === p) this.buffered = null;
       }
     } else {
       p.input.x = p.input.y = 0;

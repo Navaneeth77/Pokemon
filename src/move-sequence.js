@@ -9,6 +9,14 @@
 //   telegraph a warning circle (or `line`) on the ground at the spot, so the move can be dodged
 //   lightning bolts from the sky into the spot ({ n, width, branches })
 //   pillar    a column of energy at the spot ({ rgb, height })
+//   icons     pixel icons drifting up ({ kind: 'heart'|'note'|'zzz'|…, n, color, on: 'user'|'target', spread, life, rise })
+//   wall      a wall of light in front of the user (or `on: 'target'`) ({ colors, w, h, cross })
+//   coil      bands squeezing the target ({ colors, n }) · web: a web or net over the target ({ colors, r, spark })
+//   gale      a howling blizzard blown from the user across the spot · petals: a wave of petals to the spot
+//   portal    a Hoopa ring at the user or `beside` the foe · emerge: the user bursts out of the `beside` ring
+//   ringWave  a ring of liquid rolling out ({ colors, r }) · breath: a cone of breath to the spot ({ colors, dur })
+//   volleyFx  visual-only things thrown to the spot ({ style, n, rgb, dur }) · trail: icons along the line to the spot
+//   lines     beams drawn relative to the spot ({ pts: [[x0, y0, x1, y1]…], colors, width }) · riseBolt: lightning up out of the ground
 //   vortex    a spinning funnel at the spot: a cyclone, fire spin or whirlpool ({ colors: [outline, main, light], r, height, life, bits })
 //   meteors   things falling onto the spot ({ n, style, spread })
 //   spikes    stone or ice spikes bursting out of the ground ({ n, style, spread })
@@ -43,6 +51,7 @@ import { rand, perFrame, emitCount, Glow, Ring, FloatText, Lightning, Pillar, Fa
   waterSplash, electricBurst, leafBurst, iceShatter, metalSparks, debris, windBurst, FIRE } from './effects.js';
 import { sfx } from './audio.js';
 import { WEATHER_TINT } from './data/move-anims.js';
+import { IconFloat, Wall, Coil, Web, SnowGale, PetalWave, HoopaRing, RingWave, Breath } from './move-fx.js';
 import { showShotTrail, showStrikeRelease } from './move-presentation.js';
 
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -266,11 +275,63 @@ export function scheduleSteps(action, steps, spot) {
       }
       if (step.pillar) g.spawn(new Pillar(spot.x, spot.y, step.pillar.life ?? 0.6, step.pillar.rgb, step.pillar.height ?? 220));
       if (step.vortex) spawnVortex(g, p, step.vortex);
+      const on = o => (o?.on === 'user' ? user : o?.on === 'spot' ? spot : t);
+      if (step.icons) {
+        const s = step.icons, at = on(s), mon = at === user || at === t;
+        for (let i = 0; i < (s.n ?? 1); i++) {
+          const ox = (s.n ?? 1) > 1 ? ((i / ((s.n ?? 1) - 1)) - 0.5) * (s.spread ?? 22) : 0;
+          g.spawn(new IconFloat(at, s.kind, { color: s.color, ox: ox + rand(-3, 3), z: (mon ? at.headZ + 4 : 14) + (s.z ?? 0), rise: s.rise ?? 20, life: s.life ?? 0.9, delay: i * (s.stagger ?? 0.08), drift: s.drift ?? 0, scale: s.scale ?? 1, bob: s.bob ?? 0 }));
+        }
+      }
+      if (step.wall) g.spawn(new Wall(step.wall.on === 'target' ? t : user, step.wall.on === 'target' ? user : t, step.wall));
+      if (step.coil && on(step.coil).alive !== false) g.spawn(new Coil(on(step.coil), step.coil));
+      if (step.web) g.spawn(new Web(on(step.web), step.web));
+      if (step.gale) g.spawn(new SnowGale(user, spot, step.gale));
+      if (step.petals) g.spawn(new PetalWave(user, spot, step.petals));
+      if (step.portal) {
+        const s = step.portal;
+        if (s.at === 'beside') {
+          // Right beside the foe, on the side away from its line to the user: the user appears where it isn't looking.
+          const a = Math.atan2(t.y - user.y, t.x - user.x) + (s.side ?? 1) * 1.7, d = t.radius + 38;
+          action.portalAt = { x: t.x + Math.cos(a) * d, y: t.y + Math.sin(a) * d * 0.7 };
+          g.spawn(new HoopaRing(action.portalAt, s));
+        } else g.spawn(new HoopaRing({ x: user.x, y: user.y }, { ...s, z: user.bodyZ }));
+      }
+      if (step.emerge && action.portalAt && user.sprite?.anim) {
+        const e = new Afterimage(user, step.emerge.life ?? 0.35, step.emerge.color ?? '#c890ff');
+        e.snap.x = action.portalAt.x; e.snap.y = action.portalAt.y - 12;
+        g.spawn(e);
+      }
+      // Visual-only things thrown alongside a move (armour plates beside Armor Cannon's beam, gears with Gear Grind):
+      // they fly to the spot and never hit anything themselves.
+      if (step.volleyFx) {
+        const s = step.volleyFx, m = action.mouth();
+        for (let i = 0; i < (s.n ?? 3); i++) action.at(action.t + i * (s.gap ?? 0.07), () => {
+          const sp = s.spread ?? 14;
+          g.spawn(new Missile(m.x, m.y, spot.x + rand(-sp, sp), spot.y + rand(-sp, sp) * 0.6, m.z, s.dur ?? 0.3, s.style, () => {}, s.rgb ?? [255, 255, 255], s.scale ?? 1));
+        });
+      }
+      // Icons spread along the line from the user to the spot (bubbles in Bubble Beam, notes in a song).
+      if (step.trail) {
+        const s = step.trail, n = s.n ?? 6;
+        for (let i = 0; i < n; i++) {
+          const k = (i + 0.5) / n, at = { x: user.x + (spot.x - user.x) * k + rand(-8, 8), y: user.y + (spot.y - user.y) * k + rand(-5, 5) };
+          g.spawn(new IconFloat(at, s.kind, { color: s.color, z: user.bodyZ * (1 - k) + 14 * k, rise: s.rise ?? 10, life: s.life ?? 0.5, delay: k * (s.travel ?? 0.2), scale: s.scale ?? 1 }));
+        }
+      }
+      if (step.ringWave) g.spawn(new RingWave(p.x, p.y, step.ringWave));
+      if (step.breath) g.spawn(new Breath(g, user, spot, step.breath));
+      if (step.lines) {
+        const s = step.lines;
+        for (const [x0, y0, x1, y1] of s.pts) g.spawn(new Beam(spot.x + x0, spot.y + y0 - 10, spot.x + x1, spot.y + y1 - 10, s.life ?? 0.35, { width: s.width ?? 8, colors: s.colors }));
+      }
+      if (step.riseBolt) for (let i = 0; i < (step.riseBolt.n ?? 2); i++) g.spawn(new Lightning(p.x + rand(-10, 10), p.y, p.x + rand(-6, 6), p.y - (step.riseBolt.h ?? 120), step.riseBolt.life ?? 0.3, { width: step.riseBolt.width ?? 3, branches: 4 }));
       if (step.meteors) {
         const m = step.meteors;
         for (let i = 0; i < (m.n ?? 3); i++) {
           const x = spot.x + rand(-(m.spread ?? 20), m.spread ?? 20), y = spot.y + rand(-(m.spread ?? 20), m.spread ?? 20) * 0.6;
-          g.spawn(new Falling(x, y, (m.dur ?? 0.45) + i * 0.08, m.style ?? 'rock', () => { dustCloud(g, x, y, 6, 4); m.mark && g.marks[m.mark]?.(x, y, 12, 4); }, m.rgb));
+          const f = g.spawn(new Falling(x, y, (m.dur ?? 0.45) + i * 0.08, m.style ?? 'rock', () => { dustCloud(g, x, y, 6, 4); m.mark && g.marks[m.mark]?.(x, y, 12, 4); }, m.rgb));
+          if (m.scale) f.scale = m.scale;
         }
       }
       if (step.spikes) {

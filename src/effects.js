@@ -1150,6 +1150,15 @@ export class Falling extends Effect {
         ctx.closePath(); ctx.fill();ctx.stroke();
         ctx.strokeStyle='#fff2bc';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-6,y-2);ctx.lineTo(x,y+2);ctx.lineTo(x+4,y-4);ctx.stroke();
       }
+    } else if (MISSILE_SHAPES[this.style]) {
+      // Any thrown shape can also fall from the sky (an apple, arrows, a giant flame…), pointing down.
+      const [R, G, B] = this.rgb;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(this.scale ?? 1.3, this.scale ?? 1.3);
+      if (!UPRIGHT.has(this.style)) ctx.rotate(Math.PI / 2 + (this.dx ? -0.25 : 0));
+      MISSILE_SHAPES[this.style](ctx, R, G, B, this.age);
+      ctx.restore();
     } else {
       ctx.fillStyle = '#7a7266';
       ctx.beginPath();
@@ -1249,7 +1258,7 @@ export class Missile extends Effect {
 
 // Projectile shapes for move sequences (move-sequence.js): an ice crystal, a boulder, a seed, a sludge bomb, a
 // fireball.
-const MISSILE_SHAPES = {
+export const MISSILE_SHAPES = {
   // Dragon Darts launches a pair of Dreepy from Dragapult's head.
   dreepyDart(ctx) {
     ctx.beginPath();
@@ -1420,7 +1429,7 @@ const MISSILE_SHAPES = {
     }
   },
 };
-const UPRIGHT = new Set(['note', 'coin', 'gift']);
+export const UPRIGHT = new Set(['note', 'coin', 'gift']);
 // One pixel-art block (the thrown things above).
 function px(ctx, color, x, y, w = 1, h = 1) {
   ctx.fillStyle = color;

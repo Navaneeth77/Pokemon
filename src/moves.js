@@ -357,6 +357,15 @@ Object.assign(SWING_FX, {
     g.spawn(new SlashArc(u.x, u.y, u.bodyZ, ang, { radius: u.radius + 13, spread: m.spread ?? 2.4, colors: m.colors, width: m.width ?? 6, mirror: i % 2 === 1 }));
     sfx.slash();
   },
+  // A quick straight thrust (a peck, a stinger, a horn or a poke): a narrow streak toward the foe.
+  jab(g, u, ang, i, move) {
+    const [c0, c1] = move.melee.colors, off = (i % 2 ? -1 : 1) * (i ? 0.18 : 0), a = ang + off;
+    const p0 = frontOf(u, a, u.radius - 2), p1 = frontOf(u, a, u.radius + 22);
+    g.spawn(new BeamLine(p0.x, p0.y - u.bodyZ, p1.x, p1.y - u.bodyZ, 0.14, '#1b1b2a', 6));
+    g.spawn(new BeamLine(p0.x, p0.y - u.bodyZ, p1.x, p1.y - u.bodyZ, 0.14, c0, 3.5));
+    g.spawn(new BeamLine(p0.x, p0.y - u.bodyZ, p1.x, p1.y - u.bodyZ, 0.12, c1, 1.4));
+    sfx.slash();
+  },
   punchT(g, u, ang, i, move) {
     const p = frontOf(u, ang, u.radius + 10), [c0, c1] = move.melee.colors;
     g.spawn(new Ring(p.x, p.y, { z: u.bodyZ, r0: 2, r1: 15, life: 0.16, color: c0, width: 3, layer: 'air' }));
@@ -367,6 +376,7 @@ Object.assign(SWING_FX, {
 
 const CONNECT_FX = {
   arc: (g, t, move) => typeBurst(g, t, move.type),
+  jab: (g, t, move) => typeBurst(g, t, move.type),
   punchT(g, t, move) {
     sparkBurst(g, t.x, t.y, t.bodyZ, true);
     typeBurst(g, t, move.type);

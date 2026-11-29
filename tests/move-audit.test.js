@@ -87,7 +87,43 @@ test('thrown objects look like what is thrown, and fly exactly as the orb they r
   }
 });
 
-test('Brave Bird is a Flying move, not a fire burst', () => {
+test('Brave Bird is a Flying move, not a fire burst; Blue Flare burns blue', () => {
   assert.notEqual(MOVES.braveBird.dash.burst, 'fire');
-  assert.equal(MOVES.blueFlareAtk.shot.style, 'blueFire');
+  const flare = MOVES.blueFlareAtk.seq.steps.find(s => s.missile).missile;
+  assert.ok(flare.rgb[2] > flare.rgb[0], 'blue fireball');
+});
+
+// A move's look may change; how it is delivered may not (a projectile stays a projectile, a volley a volley, a beam
+// a beam, a dash a dash, a stream a stream, a ground strike a strike, an area an area), nor its reach, hitbox,
+// speed, tracking, power or cooldown. The fixture is every attacking move as it was before the audits.
+test('every attacking move keeps its delivery and flight', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const before = JSON.parse(await readFile(new URL('./fixtures/move-delivery.json', import.meta.url)));
+  const delivery = m => (m.shot || ['homing', 'straight'].includes(m.targeting?.kind) ? 'projectile' : m.targeting?.kind);
+  for (const [id, b] of Object.entries(before)) {
+    const m = MOVES[id], p = m.targeting;
+    assert.equal(delivery(m), b.delivery, `${id}: delivery`);
+    assert.deepEqual([p.range, Math.round(p.hitbox * 10) / 10, Number.isFinite(p.speed) ? p.speed : null, p.track, m.power, m.cooldown], [b.range, b.hitbox, b.speed, b.track, b.power, b.cooldown], `${id}: flight`);
+  }
+});
+
+test('every regular move checked in the audit has a look of its own', () => {
+  // Spot checks across the kinds of look: projectile shapes, ground strikes, walls, icons, coils, breaths.
+  const has = (id, key) => JSON.stringify([MOVES[id].seq?.steps, MOVES[id].fx, MOVES[id].windup, MOVES[id].impact]).includes(`"${key}"`);
+  for (const [id, key] of [['petalDance', 'petalWaves'], ['hyperspaceHole', 'portal'], ['blizzardAtk', 'gale'], ['reflect', 'wall'], ['attract', 'heart'],
+    ['wrap', 'coil'], ['dragonBreath', 'breath'], ['electroweb', 'web'], ['rockThrow', 'rock'], ['swift', 'star'], ['rest', 'zzz'], ['sludgeWave', 'ringWave']]) assert.ok(has(id, key), `${id} has ${key}`);
+});
+
+test('Dream Eater on a foe that is awake fails once, not over and over', () => {
+  const g = battle('mewtwo', 'mewtwoMegaX');
+  g.player.moveset = ['dreamEater', 'psychic', 'shadowBall', 'recover'];
+  g.opponent.status = {};
+  let n = 0;
+  const spawn = g.spawn.bind(g);
+  g.spawn = e => { if (e.text === 'IT FAILED!') n++; return spawn(e); };
+  const fails = () => n;
+  g.playerMove(0);
+  assert.equal(g.buffered, null, 'a failed move is not queued to retry');
+  for (let f = 0; f < 30; f++) g.update(1 / 60);
+  assert.equal(fails(), 1);
 });
