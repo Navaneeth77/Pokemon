@@ -915,7 +915,7 @@ Object.assign(MOVE_ANIMS, {
   fairyWind: withBreath(shots('crystal', [255, 190, 230], 2, { fx: 'glitter', n: 14 }), { colors: [W, '#ffe0f0', '#ff9ad0'], dur: 0.35, spread: 0.3, icon: 'sparkle', iconColor: '#ffd0ec' }),
   gust: withBreath(shots('crystal', [235, 248, 255], 2, { fx: 'wind', n: 18 }), { colors: [W, '#e8f6ff', '#9fc8e8'], dur: 0.32, spread: 0.25 }),
   ominousWind: withBreath(shots('spiritFlame', [170, 110, 230], 3, { fx: 'wisps', n: 14 }), { colors: ['#e0c8ff', '#7a48b8', '#2a1838'], dur: 0.4, spread: 0.3 }),
-  frostBreath: withBreath(shots('crystal', [200, 240, 255], 3, { fx: 'ice', mark: 'frost', markSize: 18 }), { colors: [W, '#d8f6ff', '#7ab8e8'], dur: 0.4, spread: 0.3 }),
+  frostBreath: withBreath(shots('crystal', [200, 240, 255], 3, { fx: 'ice', mark: 'frost', markSize: 18 }), { colors: ['#d8f6ff', '#7ab8e8', '#3a6aa8'], dur: 0.4, spread: 0.3, icon: 'sparkle', iconColor: '#d8f6ff' }),
   acidSpray: shots('drop', [170, 230, 90], 2, { fx: 'sludge', n: 10, mark: 'energy', markRgb: [150, 200, 70], markSize: 16 }),
   poisonSting: shots('needle', [200, 110, 220], 3, { fx: 'sludge', n: 6 }, { dur: 0.22 }),
   rockThrow: shots('rock', [168, 150, 120], 3, { fx: 'debris', n: 10, mark: 'fracture', markSize: 14 }, { anim: 'Attack', scale: 1.2 }),
@@ -997,9 +997,9 @@ merge('braveBird', { windup: [{ at: 0, orbit: { colors: [W, '#bfe4ff', '#5aa6f0'
 const areaFx = (id, steps, imp) => look(id, { windup: [...(MOVE_ANIMS[id]?.windup ?? []), ...steps], ...(imp && { impact: [...(MOVE_ANIMS[id]?.impact ?? []), ...imp] }) });
 areaFx('acid', [{ at: 0.04, breath: { colors: ['#f0ffc0', '#c8e050', '#a040a0'], dur: 0.32, spread: 0.6, size: [2, 4] } }], [{ at: 0, fx: 'sludge', n: 10 }]);
 areaFx('heatWave', [{ at: 0.02, breath: { colors: ['#fff0a0', '#ffb070', '#ff5a2a'], dur: 0.4, spread: 0.7, rate: 160 } }], [{ at: 0, fx: 'flames', n: 14 }]);
-areaFx('glaciate', [{ at: 0.02, breath: { colors: [W, '#d8f6ff', '#7ab8e8'], dur: 0.42, spread: 0.7, rate: 160 } }], [{ at: 0, fx: 'ice', mark: 'frost', markSize: 26 }]);
-areaFx('icyWind', [{ at: 0.02, breath: { colors: [W, '#e8f6ff', '#9be6ff'], dur: 0.38, spread: 0.6, size: [2, 4], icon: 'sparkle', iconColor: '#d8f6ff' } }], [{ at: 0, fx: 'ice', mark: 'frost', markSize: 18 }]);
-areaFx('powderSnow', [{ at: 0.02, breath: { colors: [W, W, '#d8f6ff'], dur: 0.36, spread: 0.6, size: [2, 3], rate: 180 } }], [{ at: 0, mark: 'frost', markSize: 20, burst: { colors: [W, '#e8f6ff'], n: 14, up: 50 } }]);
+areaFx('glaciate', [{ at: 0.02, breath: { colors: ['#d8f6ff', '#7ab8e8', '#3a6aa8'], dur: 0.42, spread: 0.7, rate: 160, icon: 'sparkle', iconColor: '#d8f6ff' } }], [{ at: 0, fx: 'ice', mark: 'frost', markSize: 26 }]);
+areaFx('icyWind', [{ at: 0.02, breath: { colors: ['#e8f6ff', '#9be6ff', '#4a8ac8'], dur: 0.38, spread: 0.6, size: [2, 4], icon: 'sparkle', iconColor: '#d8f6ff' } }], [{ at: 0, fx: 'ice', mark: 'frost', markSize: 18 }]);
+areaFx('powderSnow', [{ at: 0.02, breath: { colors: [W, '#bfe8ff', '#6aa8d8'], dur: 0.36, spread: 0.6, size: [2, 3], rate: 180, icon: 'sparkle', iconColor: '#ffffff' } }], [{ at: 0, mark: 'frost', markSize: 20, burst: { colors: [W, '#e8f6ff'], n: 14, up: 50 } }]);
 areaFx('eruptionAtk', [{ at: 0.02, burst: { colors: ['#fff0a0', '#ff7a2a', '#5a1a08'], n: 24, up: 220 }, where: 'user' }, { at: 0.1, meteors: { n: 5, style: 'draco', spread: 60, dur: 0.4, rgb: [255, 110, 40] }, where: 'user' }], [{ at: 0, fx: 'flames', n: 16, mark: 'scorch', markSize: 22 }]);
 areaFx('mindBlown', [{ at: 0.18, burst: { colors: ['#fff0a0', '#ff9a3a', '#b8461c'], n: 40, up: 200 }, rings: { colors: [W, '#ffd070', '#ff5a2a'], r: 70 }, where: 'user', glow: { rgb: [255, 150, 60], r: 40 } }]);
 areaFx('electroweb', [], [{ at: 0, web: { colors: ['#3a3a1a', '#fff27a'], r: 24, spark: '#ffffff', life: 1 } }]);
