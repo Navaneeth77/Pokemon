@@ -1505,8 +1505,11 @@ body.builder .online-bar { display: flex; justify-content: center; margin: 6px 0
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 22%, #0a1428), #0a1428); border: 2px solid var(--accent); border-radius: 10px;
   box-shadow: 0 0 0 3px #050a16, 0 0 22px color-mix(in srgb, var(--accent) 35%, transparent); transition: transform .12s, box-shadow .12s; }
 .raid-boss:hover, .raid-boss.kb-focus { transform: translateY(-3px); box-shadow: 0 0 0 3px #050a16, 0 0 34px color-mix(in srgb, var(--accent) 70%, transparent); }
-.raid-boss img { width: 64px; height: 64px; image-rendering: pixelated; border-radius: 8px; background: #0005; }
-.raid-boss b { font-size: 16px; letter-spacing: 1px; color: var(--accent); }
+.raid-boss img { width: 84px; height: 84px; image-rendering: pixelated; object-fit: contain;
+  /* The boss's silhouette, rimmed in its colour. */
+  filter: drop-shadow(0 0 1px var(--accent)) drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent)); }
+.raid-boss img:not([src]) { visibility: hidden; }
+.raid-boss b { font-size: 13px; letter-spacing: 1px; color: var(--accent); text-align: center; line-height: 1.3; }
 .raid-boss small { font-size: 9px; letter-spacing: 1px; color: #e7efff; }
 .raid-boss i { font-style: normal; font-size: 9px; color: #9fb4d8; line-height: 1.4; }
 .raid-opts { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; text-align: left; margin: 6px auto; max-width: 620px; }

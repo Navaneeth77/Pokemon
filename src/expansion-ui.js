@@ -3,6 +3,49 @@ import { readMastery, level, MASTERY_THRESHOLDS, BADGES, earnedBadges, profileSt
 import { MOVES } from './moves.js';
 import { ARENAS } from './arena.js';
 import { BOSSES, BossEncounter, RAID_DIFFICULTY } from './bosses.js';
+
+// What each boss is called on the raid select screen.
+// A boss's silhouette for the raid select card: the first frame of its idle sprite (facing the camera), filled
+// black. Resolves to a data URL, or null if the sprite can't be read.
+const silhouettes = new Map();
+function bossSilhouette(id) {
+  if (silhouettes.has(id)) return silhouettes.get(id);
+  const base = `/sprites/${SPECIES[id].sprite}`;
+  const job = Promise.all([
+    fetch(assetUrl(`${base}/AnimData.xml`)).then(r => r.text()),
+    new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = assetUrl(`${base}/Idle-Anim.png`); }),
+  ]).then(([xml, img]) => {
+    const m = xml.match(/<Name>Idle<\/Name>[\s\S]*?<FrameWidth>(\d+)<\/FrameWidth>\s*<FrameHeight>(\d+)<\/FrameHeight>/);
+    const fh = m ? +m[2] : img.height / 8, fw = m ? +m[1] : fh;
+    const c = document.createElement('canvas');
+    c.width = fw; c.height = fh;
+    const x = c.getContext('2d');
+    x.drawImage(img, 0, 0, fw, fh, 0, 0, fw, fh);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, fw, fh);
+    // Trimmed to the outline, so every silhouette fills its card.
+    const px = x.getImageData(0, 0, fw, fh).data;
+    let x0 = fw, y0 = fh, x1 = -1, y1 = -1;
+    for (let yy = 0; yy < fh; yy++) for (let xx = 0; xx < fw; xx++) {
+      if (px[(yy * fw + xx) * 4 + 3] > 20) { x0 = Math.min(x0, xx); x1 = Math.max(x1, xx); y0 = Math.min(y0, yy); y1 = Math.max(y1, yy); }
+    }
+    if (x1 < 0) return null;
+    const t = document.createElement('canvas');
+    t.width = x1 - x0 + 1; t.height = y1 - y0 + 1;
+    t.getContext('2d').drawImage(c, x0, y0, t.width, t.height, 0, 0, t.width, t.height);
+    return t.toDataURL();
+  }).catch(() => null);
+  silhouettes.set(id, job);
+  return job;
+}
+
+const RAID_EPITHETS = {
+  rayquaza: 'THE RULER OF THE SKY',
+  mewtwo: 'THE PERFECTED ANOMALY',
+  lugia: 'GUARDIAN OF THE TIDES',
+  giratina: 'THE RULER OF DARKNESS',
+};
 import { HIT_REACTIONS } from './reactions.js';
 import { SPECIES, ROSTER } from './data/species.js';
 import { QUALITY, setQuality, qualityName } from './quality.js';
@@ -62,36 +105,29 @@ export class ExpansionUI {
     }
   }
 
-  // Raid setup: boss, difficulty, team size and how to play (solo, online partner, private room).
+  // Raid setup: the boss (a silhouette and its epithet), team size (3v3 or 6v6) and offline or online. Every raid
+  // is fought on LEGENDARY difficulty.
   raids() {
-    const save = this.flow.save, pick = { difficulty: save.raidDifficulty ?? 'normal', size: save.raidSize ?? 3, kind: 'solo' };
+    const save = this.flow.save, pick = { size: save.raidSize ?? 3, kind: save.raidKind === 'public' ? 'public' : 'solo' };
     const seg = (key, options) => `<div class="exp-seg" data-seg="${key}">${options.map(([v, label]) => `<button class="px-btn small${String(pick[key]) === String(v) ? ' primary' : ''}" data-v="${v}">${label}</button>`).join('')}</div>`;
-    const el = this.open('LEGENDARY RAIDS', `<p>Four stages as its HP falls · telegraphed attacks that break the arena · strike while it's staggered<br>A faint sends out your next teammate; no revives. In co-op, the raid goes on while either of you can fight.</p><p class="exp-live" data-live></p>
-      <div class="raid-bosses">${Object.entries(BOSSES).map(([id, b]) => `<button class="raid-boss" data-boss="${id}" style="--accent:${b.color}"><img src="${portrait(id)}" alt=""><b>${b.name}</b><small>${b.title}</small><i>${b.stages.join(' → ')}</i><em class="raid-wait" data-wait="${id}"></em></button>`).join('')}</div>
-      <div class="raid-opts"><span>DIFFICULTY</span>${seg('difficulty', Object.entries(RAID_DIFFICULTY).map(([k, d]) => [k, d.label]))}
-      <span>TEAM</span>${seg('size', [[3, '3 POKÉMON'], [6, '6 POKÉMON']])}
-      <span>PLAY</span>${seg('kind', [['solo', 'SOLO'], ['public', 'ONLINE PARTNER'], ['private', 'CREATE ROOM'], ['join', 'JOIN ROOM']])}</div>
-      <input class="raid-code hidden" data-code maxlength="6" placeholder="ROOM CODE" aria-label="Raid room code" autocomplete="off" spellcheck="false">
-      <p class="exp-status">${this.diffNote(pick.difficulty)}</p>`);
+    const el = this.open('LEGENDARY RAIDS', `<p class="exp-live" data-live></p>
+      <div class="raid-bosses">${Object.entries(BOSSES).map(([id, b]) => `<button class="raid-boss" data-boss="${id}" style="--accent:${b.color}" aria-label="${RAID_EPITHETS[id] ?? b.name}"><img class="raid-silhouette" data-silhouette="${id}" alt=""><b>${RAID_EPITHETS[id] ?? b.name}</b><em class="raid-wait" data-wait="${id}"></em></button>`).join('')}</div>
+      <div class="raid-opts"><span>MODE</span>${seg('size', [[3, '3 V 3'], [6, '6 V 6']])}
+      <span>PLAY</span>${seg('kind', [['solo', 'OFFLINE'], ['public', 'ONLINE']])}</div>
+      <p class="exp-status"></p>`);
+    for (const img of el.querySelectorAll('[data-silhouette]')) bossSilhouette(img.dataset.silhouette).then(url => { if (url) img.src = url; });
     this.where = 'raid';
     this.lobbyChanged();
     this.mm.pollLobby(true);
-    const status = el.querySelector('.exp-status'), code = el.querySelector('[data-code]');
     el.querySelectorAll('[data-seg]').forEach(box => box.querySelectorAll('button').forEach(btn => btn.onclick = () => {
       const key = box.dataset.seg;
       pick[key] = key === 'size' ? +btn.dataset.v : btn.dataset.v;
       for (const o of box.querySelectorAll('button')) o.classList.toggle('primary', o === btn);
-      code.classList.toggle('hidden', pick.kind !== 'join');
-      status.textContent = pick.kind === 'join' ? 'Enter the code your friend sees, then pick the same boss.' : this.diffNote(pick.difficulty);
     }));
     el.querySelectorAll('[data-boss]').forEach(b => b.onclick = () => {
-      const setup = { boss: b.dataset.boss, kind: pick.kind, difficulty: pick.difficulty, code: code.value.trim().toUpperCase() };
-      if (setup.kind === 'join' && !/^[A-F0-9]{6}$/.test(setup.code)) {
-        status.textContent = 'Room codes are 6 characters (letters A–F and digits).';
-        return;
-      }
-      save.raidDifficulty = pick.difficulty;
+      const setup = { boss: b.dataset.boss, kind: pick.kind, difficulty: 'legendary', code: '' };
       save.raidSize = pick.size;
+      save.raidKind = pick.kind;
       this.flow.persist();
       this.close(false);
       this.prepareRaid(setup, pick.size);
@@ -108,7 +144,7 @@ export class ExpansionUI {
     ui.raidSetup = setup;
     ui.setFormat(size);
     ui.showSelect(0);
-    ui.setVersus(BOSSES[setup.boss].name);
+    ui.setVersus(RAID_EPITHETS[setup.boss] ?? BOSSES[setup.boss].name);
     document.body.classList.add('raid-setup');
   }
 
@@ -125,11 +161,6 @@ export class ExpansionUI {
     return `${title}${win ? `${boss.title} falls. ` : 'All of your Pokémon fainted. '}<br><small>${RAID_DIFFICULTY[enc.difficulty].label} · reached stage ${enc.stage}/4 · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</small>
       <table class="lb-table raid-party"><thead><tr><th>Boss damage</th><th>Boss HP left</th><th>Reactions</th><th>Faints</th></tr></thead>
       <tbody><tr class="me"><td>${sum('bossDamage').toLocaleString()}</td><td>${Math.round((enc.boss.hp / enc.boss.maxHp) * 100)}%</td><td>${sum('reactions')}</td><td>${sum('faints')}</td></tr></tbody></table>`;
-  }
-
-  diffNote(k) {
-    const d = RAID_DIFFICULTY[k];
-    return `${d.label}: boss HP ×${d.hp} · damage ×${d.dmg} · ${d.tele > 1 ? 'longer' : d.tele < 1 ? 'shorter' : 'normal'} warnings${d.extra > 0 ? ` · +${d.extra} extra hazards` : ''}`;
   }
 
   async startRaidTeam(ui) {
