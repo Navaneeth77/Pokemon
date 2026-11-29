@@ -12,4 +12,4 @@ export const SHADOW_LUGIA = {
   colors:['#f4dfff','#cf9dff','#9452d2','#35154e'],dim:'21,8,36',
 };
 export const isShadowLugia = mon => mon?.boss === 'lugia';
-export const bossSpritesFor = id => id ? [LEGENDARY_SKINS[id], ...({rayquaza:['rayquaza-mega-dark'],mewtwo:['mewtwo-armored-mega-y']}[id]??[])].filter(Boolean) : [];
+export const bossSpritesFor = id => id ? [LEGENDARY_SKINS[id], ...({rayquaza:['rayquaza-mega-dark'],mewtwo:['mewtwo-armored-mega-y'],giratina:['giratina-origin']}[id]??[])].filter(Boolean) : [];

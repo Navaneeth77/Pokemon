@@ -204,7 +204,7 @@ export class Flow {
 
   raidSub() {
     const n = this.hereNow('raid');
-    return `Rayquaza · Mewtwo · Lugia${n ? ` · ● ${n} here now` : ''}`;
+    return `Rayquaza · Mewtwo · Lugia · Giratina${n ? ` · ● ${n} here now` : ''}`;
   }
 
   draftSub() {

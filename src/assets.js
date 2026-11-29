@@ -14,6 +14,9 @@ export const USED = new Set(['Idle', 'Walk', 'Attack', 'Strike', 'Shoot', 'SpAtt
 // match server, so move timing is identical.
 export const ALIASES = {
   lugia: { Idle: ['Walk', 0.4], Charge: ['Shoot', 0.35, 2, 10], Rotate: ['Attack', 1], Swing: ['Attack', 1] },
+  // Origin Forme Giratina floats with a slow wing wave: its 8-tick idle and 6-tick walk frames are slowed so the
+  // loops stay calm (about 11 and 10 ticks a frame).
+  'giratina-origin': { Idle: ['Idle', 0.75], Walk: ['Walk', 0.6] },
 };
 
 export function applyAliases(id, anims) {

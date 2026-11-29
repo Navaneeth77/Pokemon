@@ -2,6 +2,7 @@ import { drawBeamRings } from './beam-rings.js';
 import { loadImage } from './assets.js';
 import { quality } from './quality.js';
 import { SHADOW_LUGIA, isShadowLugia } from './data/skins.js';
+import { drawDistortionSigil } from './giratina-art.js';
 
 const images = new Map(), pending = new Map();
 export function preloadRaidArt(id) {
@@ -25,6 +26,7 @@ export function drawRaidSigil(ctx, id, x, y, size, time, alpha = 1, tilt = 1) {
 
 // Species discs belong on the floor. Only Mewtwo also uses its sigil in the air.
 export function drawRaidGroundAura(ctx, id, x, y, size, time, alpha = 1, tilt = .45) {
+  if (id === 'giratina') return drawDistortionSigil(ctx, x, y, Math.min(size, 170), time, alpha, tilt);
   const image = images.get(id);
   if (!image) return;
   ctx.save();

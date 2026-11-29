@@ -2820,7 +2820,7 @@ const SIGNATURES = {
   roarOfTime: sig('Roar of Time', 'dragon', 290, ['#e0f0ff', '#5a8ae8', '#1a2a6a'],
     [[0, 'dim', { alpha: 0.65 }], [0, 'charge', { dur: 0.6 }], [0.6, 'beam', { width: 42, frac: 0.6, dur: 0.7 }], [1.3, 'nova', { frac: 0.4 }], [1.4, 'status', { name: 'slow', dur: 3 }]]),
   spacialRend: sig('Spacial Rend', 'dragon', 290, ['#ffe0f8', '#d880c0', '#5a2a8a'], [[0, 'dim', { alpha: 0.6 }], [0.2, 'slash', { n: 4, frac: 0.75 }], [1.2, 'slash', { n: 1, big: true, frac: 0.25 }]]),
-  shadowForce: sig('Shadow Force', 'ghost', 290, ['#d0b8ff', '#7a3a3a', '#140c1c'], [[0, 'dim', { alpha: 0.75 }], [0.1, 'dive', { frac: 0.7, hang: 0.7 }], [1.5, 'vortex', { frac: 0.3, dur: 0.5 }]], 2.5),
+  shadowForce: sig('Shadow Force', 'ghost', 290, ['#d0b8ff', '#7a3a3a', '#140c1c'], [[0, 'dim', { alpha: 0.75 }], [0.1, 'dive', { frac: 0.7, hang: 0.7 }], [1.5, 'vortex', { frac: 0.3, dur: 0.5 }]], 5.05),
   blueFlare: sig('Blue Flare', 'fire', 290, ['#ffffff', '#6cc8ff', '#1f4cc0'],
     [[0, 'dim'], [0.1, 'vortex', { frac: 0.3, dur: 0.8 }], [1, 'pillars', { n: 6, frac: 0.7, big: 420 }], [1.6, 'status', { name: 'burn' }]], 2.4),
   boltStrike: sig('Bolt Strike', 'electric', 290, ['#ffffff', '#6aa8ff', '#1a2a6a'],

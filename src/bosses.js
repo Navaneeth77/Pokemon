@@ -10,6 +10,8 @@ import { Slipstream, PressureWave, ElementColumn, RaidAreaBurst, NovaGather } fr
 import { drawRaidSigil, drawRaidGroundAura, drawNaturalCharge, LegendaryBeam, PsychicBeam, AeroblastBeam, RaidBurst, bossMouth } from './raid-art.js';
 import { outlinedText } from './draw.js';
 import { sfx } from './audio.js';
+import { GiratinaPresenter } from './giratina-raid.js';
+import { drawGiratinaCharge } from './giratina-art.js';
 import { Ring, Pillar, ScreenDim, Falling, TidalWave, Lightning, BeamLine, EnergyAura, MegaAura, PsyDome, StormCloud, rainbowBurst, debris, dustCloud, electricBurst, waterSplash, rand } from './effects.js';
 
 // Legendary raids. BossEncounter is the authority (in the browser for solo raids, on the match server
@@ -53,6 +55,18 @@ export const BOSSES = {
     // Lugia never spins: it holds its wings open to charge, fires with Shoot and beats its wings to strike.
     anims: { wind: { default: 'Charge' }, strike: { default: 'Shoot', quake: 'Attack', tidal: 'Attack', dive: 'Attack', nova: 'Attack', cataclysm: 'Attack' } },
   },
+  // The Renegade Pokémon, banished to the Distortion World for its violence. It breaks into Spear Pillar in its
+  // Altered Forme, drags the arena into the Distortion World, takes its Origin Forme there (stage 3) and ends
+  // with Shadow Sneak and Shadow Force, vanishing and striking from below. Every attack is one of its real moves.
+  giratina: {
+    name: 'Giratina', title: 'THE RENEGADE POKÉMON', arena: 'distortionWorld', type: 'ghost', color: '#e8283f', rgb: [232, 40, 63], scale: 1.75,
+    stages: ['SPEAR PILLAR', 'THE WORLD DISTORTS', 'DISTORTION WORLD', 'THE RENEGADE UNBOUND'],
+    forms: ['ALTERED FORME', 'ALTERED FORME', 'ORIGIN FORME', 'ORIGIN FORME'], origin: 3, emerge: true, scaryFace: 2,
+    attacks: [['dragonClaw', 'auraSphere', 'shadowClaw', 'earthPower'], ['ancientPower', 'dragonBreath', 'willOWisp', 'ring', 'earthPower', 'ultimate'],
+      ['shadowSneak', 'willOWisp', 'ring', 'dragonBreath', 'ultimate', 'shadowClaw', 'ancientPower'], ['cataclysm', 'shadowSneak', 'dragonBreath', 'ultimate', 'willOWisp', 'ring', 'shadowSneak', 'auraSphere']],
+    cataclysm: 'REVERSE WORLD', nova: 'HEX', novaHint: 'GET UNDER IT — HITS BURNED FOES HARDER', ultimate: 'SHADOW FORCE', ultImpact: [3.55, 3.55], ultDuration: 5.05,
+    anims: { wind: { default: 'Charge' }, strike: { default: 'SpAttack', claw: 'Attack', rake: 'Attack', sneak: 'Attack', earth: 'Attack', breath: 'Shoot', sphere: 'Shoot', ultimate: 'Attack' } },
+  },
 };
 
 // Attack patterns. `shape` decides who is hit (see hazardHits), `at` where the hazards go, `fx` which
@@ -73,6 +87,15 @@ const ATTACKS = {
   aeroblast: { label: 'AEROBLAST', hint: 'SIDESTEP', shape: 'line', r: 40, tele: 1.4, power: 180, at: 'line', fx: 'beam', vuln: 2 },
   dragonBeam: { label: 'DRAGON PULSE', hint: 'SIDESTEP THE BEAM', shape: 'line', r: 26, tele: 1.65, power: 155, at: 'line', fx: 'beam', vuln: 1.5 },
   waterPulse: { label: 'WATER PULSE', hint: 'SIDESTEP THE BEAM', shape: 'line', r: 26, tele: 1.65, power: 155, at: 'line', fx: 'beam', type: 'water', vuln: 1.5 },
+  // Giratina's moves.
+  dragonClaw: { label: 'DRAGON CLAW', hint: 'GET CLEAR', shape: 'circle', r: 74, tele: 1.3, power: 150, at: 'target', type: 'dragon', fx: 'claw', vuln: 1.2 },
+  shadowClaw: { label: 'SHADOW CLAW', hint: 'LEAVE THE ROW', shape: 'row', r: 34, tele: 1.4, power: 140, at: 'rows', count: 1, fx: 'rake' },
+  auraSphere: { label: 'AURA SPHERE', hint: 'STEP OUT', shape: 'circle', r: 44, tele: 1.45, power: 130, at: 'each', type: 'fighting', fx: 'sphere', step: 0.2 },
+  earthPower: { label: 'EARTH POWER', hint: 'LEAVE THE COLUMN', shape: 'lane', r: 30, tele: 1.45, power: 140, at: 'lanes', count: 2, type: 'ground', fx: 'earth' },
+  ancientPower: { label: 'ANCIENT POWER', hint: 'KEEP MOVING', shape: 'circle', r: 42, tele: 1.7, power: 125, at: 'scatter', count: 4, step: 0.15, type: 'rock', fx: 'rocks', vuln: 1.6 },
+  dragonBreath: { label: 'DRAGON BREATH', hint: 'SIDESTEP — IT CAN PARALYZE', shape: 'line', r: 34, tele: 1.55, power: 150, at: 'line', type: 'dragon', fx: 'breath', vuln: 1.5, status: 'para', chance: 0.3 },
+  willOWisp: { label: 'WILL-O-WISP', hint: 'DODGE THE FLAMES — THEY BURN', shape: 'circle', r: 30, tele: 1.5, power: 90, at: 'orbs', count: 5, type: 'fire', fx: 'wisp', status: 'burn' },
+  shadowSneak: { label: 'SHADOW SNEAK', hint: 'IT RISES FROM BELOW — MOVE', shape: 'circle', r: 46, tele: 1.25, power: 165, at: 'stalk', count: 3, step: 0.38, fx: 'sneak', vanish: true, warp: true, vuln: 2.4 },
   cataclysm: { hint: 'FIND COVER', shape: 'cover', r: 46, tele: 2.6, power: 240, at: 'cover', count: 2, fx: 'cataclysm', vuln: 3.2 },
   // Not a hazard: the boss channels its signature move behind a barrier (see startUlt).
   ultimate: { fx: 'ultimate', hint: 'BREAK THE SHIELD!' },
@@ -84,7 +107,7 @@ const ATTACKS = {
 const ULT = { channel: 6.5, barrier: 0.05, stagger: 4, share: { easy: 0.4, normal: 0.55, hard: 0.7, legendary: 0.85 } };
 
 export const attackLabel = (bossId, k) => (k === 'ring' ? BOSSES[bossId]?.nova ?? ATTACKS.ring.label : k === 'cataclysm' || k === 'ultimate' ? BOSSES[bossId]?.[k] : ATTACKS[k]?.label) ?? '';
-export const attackHint = k => ATTACKS[k]?.hint ?? '';
+export const attackHint = (k, bossId) => (k === 'ring' && BOSSES[bossId]?.novaHint) || (ATTACKS[k]?.hint ?? '');
 
 // Small seeded random numbers, so a boss's patterns don't depend on Math.random.
 function rng(seed) {
@@ -153,6 +176,18 @@ export function evolveRaidBoss(mon, id, sprites) {
   return true;
 }
 
+// Giratina takes its Origin Forme (SpriteCollab's Origin sheet) when the arena becomes the Distortion World.
+// Cosmetic: its stats and hitbox stay the same. Called by the encounter and, for co-op screens, the presenter.
+export function takeOriginForme(mon, sprites) {
+  const set = sprites?.['giratina-origin'];
+  if (!set || mon.originForme) return false;
+  mon.setSheet(set);
+  mon.portrait = set.portrait ?? mon.portrait;
+  mon.species = { ...mon.species, sprite: 'giratina-origin' };
+  mon.originForme = true;
+  return true;
+}
+
 export class BossEncounter {
   constructor(games, id, { difficulty = 'normal' } = {}) {
     this.games = games;
@@ -166,7 +201,7 @@ export class BossEncounter {
     dressBoss(this.boss, id, Math.round(this.boss.maxHp * (4.5 + total * 0.6) * this.diff.hp), games[0].sprites);
     this.boss.hp = this.boss.maxHp;
     Object.assign(this, {
-      time: 0, stage: 1, next: 1.2, sequence: 0, targetN: 0, hazards: [], vulnerable: 0, intro: INTRO, transition: 0,
+      time: 0, stage: 1, next: 1.2, sequence: 0, targetN: 0, hazards: [], vulnerable: 0, intro: INTRO, transition: 0, vanishUntil: 0,
       hv: 0, sentHv: -1, n: 0, group: 0, dash: null, ult: null, ultRelease: null, castUntil: 0, ultN: 0, ultBroken: 0, ultFired: 0, home: { x: 180, y: 205 }, rand: rng([...id].reduce((h, c) => h * 31 + c.charCodeAt(0), 7)),
     });
     this.minY = Math.max(205, this.boss.species.headZ + (this.boss.species.fly?.height ?? 0) + 145);
@@ -216,6 +251,7 @@ export class BossEncounter {
       if (this.intro <= 0) b.invuln = false;
       return;
     }
+    if (this.def.origin && this.stage >= this.def.origin) takeOriginForme(b, this.games[0].sprites);
     if (b.hp <= b.maxHp * 0.5 && evolveRaidBoss(b, this.id, this.games[0].sprites)) {
       for (const g of this.games) g.opponentTeam.megaUsed = true;
     }
@@ -246,9 +282,18 @@ export class BossEncounter {
       this.dash = null;
       this.ult = null;
       this.castUntil = this.time;
+      this.vanishUntil = 0;
+      // Scary Face (Giratina): its glare slows everyone down for a moment as the world starts to distort.
+      if (this.def.scaryFace === stage) for (const g of active) if (g.player.alive && !g.player.hidden) g.applyStatus?.(g.player, 'slow', { source: b, dur: 2.5 });
     }
     if (this.transition > 0) {
       this.transition -= dt;
+      b.invuln = this.transition > 0;
+    }
+    // Vanished (Shadow Sneak): out of reach until it strikes.
+    if (this.vanishUntil > this.time) b.invuln = true;
+    else if (this.vanishUntil) {
+      this.vanishUntil = 0;
       b.invuln = this.transition > 0;
     }
     this.resolve(active);
@@ -303,7 +348,10 @@ export class BossEncounter {
   // Glides between a few hovering spots facing the players; dives dash straight down the telegraphed line.
   move(dt, active) {
     const b = this.boss, target = active.map(g => g.player).find(p => p.alive && !p.hidden);
-    if (this.intro > 0) {
+    if (this.intro > 0 && this.def.emerge) {
+      b.x = 180;
+      b.y = this.home.y;
+    } else if (this.intro > 0) {
       const k = Math.min(1, (INTRO - this.intro) / (INTRO * 0.65));
       b.x = 180;
       b.y = -60 + (this.home.y + 60) * (1 - (1 - k) ** 3);
@@ -337,12 +385,24 @@ export class BossEncounter {
       h.hit = true;
       const spec = ATTACKS[h.k];
       const move = { id: `boss-${h.k}`, name: attackLabel(this.id, h.k), type: h.t, cat: 'special', power: h.p, cooldown: 0 };
+      // Hex (Giratina's nova) hits ×1.6 on a target that has a status condition (as the game's own Hex does), e.g. a
+      // Will-O-Wisp burn.
+      const hex = h.k === 'ring' && this.def.nova === 'HEX';
       for (const g of active) {
         const p = g.player;
         if (p.hidden || !p.alive || !hazardHits(h, p.x, p.y)) continue;
-        const before = p.hp;
-        applyHit(g, b, p, move, { knockback: h.s === 'cover' ? 90 : 60, stagger: 0.2, critChance: 0 });
+        const before = p.hp, cursed = hex && ['burn', 'para', 'poison', 'sleep', 'freeze'].some(k => p.status?.[k] > 0);
+        applyHit(g, b, p, cursed ? { ...move, power: move.power * 1.6 } : move, { knockback: h.s === 'cover' ? 90 : 60, stagger: 0.2, critChance: 0 });
         if (p.hp < before) g.netSend(p, { t: 'boss-hit', damage: Math.round(before - p.hp), x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.bodyZ) });
+        if (spec.status && p.alive && p.hp < before && (spec.chance == null || this.rand() < spec.chance)) g.applyStatus?.(p, spec.status, { source: b });
+      }
+      // Shadow Sneak: it reappears where its last strike rose.
+      if (spec.warp && h.last) {
+        b.x = clampX(h.x);
+        b.y = Math.max(this.minY, clampY(h.y));
+        this.home = { x: b.x, y: b.y };
+        this.vanishUntil = 0;
+        b.invuln = this.transition > 0;
       }
       if (spec.dash && h.last) {
         this.dash = { x0: b.x, y0: b.y, x1: h.x2, y1: h.y2, t: 0, dur: 0.32 };
@@ -374,6 +434,10 @@ export class BossEncounter {
     }));
     this.hazards.push(...made.slice(0, Math.max(0, MAX_HAZARDS - this.hazards.length)));
     this.castUntil = Math.max(this.castUntil, ...made.map(h => h.at + 0.75));
+    if (spec.vanish && made.length) {
+      this.vanishUntil = Math.max(...made.map(h => h.at));
+      this.boss.invuln = true;
+    }
     const aim = made[0];
     if (aim) {
       let dx = (aim.x2 ?? aim.x) - this.boss.x, dy = (aim.y2 ?? aim.y) - this.boss.y;
@@ -397,6 +461,14 @@ export class BossEncounter {
       });
       case 'lanes': return Array.from({ length: Math.max(1, Math.min(4, more)) }, (_, i) => ({ x: clampX(target.x + (i ? (i % 2 ? 1 : -1) * 105 * Math.ceil(i / 2) : 0)), y: 350 }));
       case 'rows': return Array.from({ length: Math.max(1, Math.min(3, more)) }, (_, i) => ({ x: 180, y: clampY(target.y + (i ? (i % 2 ? -1 : 1) * 130 * Math.ceil(i / 2) : 0)) }));
+      case 'stalk': {
+        // A strike under every player, then more around the one it is hunting, one after another.
+        const extra = Math.max(1, more - 1), turn = R() * Math.PI * 2;
+        return [...alive.map(p => ({ x: p.x, y: p.y })), ...Array.from({ length: extra }, (_, i) => {
+          const a = turn + i * 2.4;
+          return { x: clampX(target.x + Math.cos(a) * 64), y: clampY(target.y + Math.sin(a) * 52) };
+        })];
+      }
       case 'orbs': {
         const n = Math.max(2, more - 1), turn = R() * Math.PI * 2;
         return [{ x: target.x, y: target.y }, ...Array.from({ length: n }, (_, i) => {
@@ -439,7 +511,7 @@ export class BossEncounter {
     const b = this.boss, r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
     const out = {
       id: this.id, mg: b.isMega, df: this.difficulty, st: this.stage, hp: Math.max(0, Math.round(b.hp)), maxHp: b.maxHp,
-      vu: r2(this.vulnerable), in: r2(Math.max(0, this.intro)), tr: r2(Math.max(0, this.transition)), tm: r2(this.time), hv: this.hv,
+      vu: r2(this.vulnerable), in: r2(Math.max(0, this.intro)), tr: r2(Math.max(0, this.transition)), tm: r2(this.time), hv: this.hv, vn: this.vanishUntil > this.time ? 1 : 0,
       ul: this.ult && { t: r2(this.ult.t), d: r2(this.ult.d), sh: Math.round(this.ult.shield), shm: this.ult.max }, un: this.ultN, ub: this.ultBroken, uf: this.ultFired,
       ua: this.ultRelease && { t: r2(this.ultRelease.t), hit: this.ultRelease.hit },
     };
@@ -492,6 +564,10 @@ class BossCharge {
 
   draw(ctx) {
     const b = this.boss, k = Math.min(1, (this.age / this.life) * 1.15), [R, G, B] = this.rgb;
+    if (b.boss === 'giratina') {
+      if (!b.vanished) drawGiratinaCharge(ctx, bossMouth(b), this.age, k, this.kind === 'ultimate' || this.kind === 'cataclysm');
+      return;
+    }
     if ((b.boss === 'rayquaza' || b.boss === 'lugia') && this.kind !== 'beam') {
       drawNaturalCharge(ctx, b, this.age, k, this.kind === 'beam' || this.kind === 'ultimate');
       return;
@@ -522,6 +598,7 @@ class BossCharge {
 export class BossPresenter {
   constructor(game) {
     Object.assign(this, { game, seen: new Set(), landed: new Set(), falling: new Set(), stage: 0, intro: false, group: 0, shownHp: null, auraAcc: 0, pulseT: 0, view: null });
+    this.extra = null;
   }
 
   update(dt, data, now = performance.now()) {
@@ -536,6 +613,7 @@ export class BossPresenter {
     }
     const def = BOSSES[data.id], tm = data.tm + (data.recv ? Math.min(0.25, (now - data.recv) / 1000) : 0);
     this.view = { ...data, tm, ul: data.ul && { ...data.ul, t: Math.max(0, data.ul.t - (tm - data.tm)) } };
+    if (data.id === 'giratina') (this.extra ??= new GiratinaPresenter(this, g, def, INTRO)).update(dt, data, boss);
     if (data.ul && data.un !== this.ultN) {
       this.ultN = data.un;
       this.windUp({ k: 'ultimate' }, def, boss, data.ul.t, now);
@@ -569,7 +647,8 @@ export class BossPresenter {
     if (data.in > 0 && !this.intro) {
       this.intro = true;
       g.spawn(new ScreenDim(data.in + 0.3, 0.5, '6,8,20'));
-      if (data.id==='mewtwo') g.spawn(new PsyDome(180,205,110,INTRO));
+      if (this.extra) this.extra.intro(data.in);
+      else if (data.id==='mewtwo') g.spawn(new PsyDome(180,205,110,INTRO));
       else if (data.id==='lugia') { g.spawn(new TidalWave(110,280,1.5,SHADOW_LUGIA.rgb,false,SHADOW_LUGIA));sfx.splash(); }
       else for(let i=0;i<4;i++)g.spawn(new BeamLine(80+i*65,-80,130+i*35,240,1.3,def.color,2));
       sfx.roar();
@@ -588,13 +667,14 @@ export class BossPresenter {
       sfx.megaBurst();
     }
     if (data.st > this.stage) {
-      if (this.stage > 0) this.stageBreak(def, boss);
+      if (this.stage > 0) this.extra ? this.extra.stageBreak(data.st) : this.stageBreak(def, boss);
       this.stage = data.st;
     }
     for (const h of data.hz ?? []) {
       const left = h.at - tm;
       if (!this.seen.has(h.id)) {
         this.seen.add(h.id);
+        this.extra?.telegraph(h, left);
         if (data.id==='lugia' && h.k==='storm' && left>.2) {
           for(const p of stormClouds(h))g.spawn(new StormCloud(p.x,p.y,left+1.2,SHADOW_LUGIA));
         }
@@ -639,6 +719,14 @@ export class BossPresenter {
   windUp(h, def, boss, left, now) {
     const fx = fxOf(h), rgb = typeRgb(h.t, def.rgb, boss.boss === 'lugia'), g = this.game;
     this.play(boss, animFor(def, 'wind', fx), left, true);
+    if (this.extra) {
+      if (this.chargeFx) this.chargeFx.life = 0;
+      this.chargeFx = new BossCharge(boss, left, def.rgb, fx);
+      g.spawn(this.chargeFx);
+      this.charge = { until: now + left * 1000, rgb: def.rgb };
+      this.extra.windUp(h, fx, left);
+      return;
+    }
     if (this.chargeFx) this.chargeFx.life = 0;
     this.chargeFx = new BossCharge(boss, left, rgb, fx);
     g.spawn(this.chargeFx);
@@ -667,6 +755,7 @@ export class BossPresenter {
   // What leaves the boss and flies to where the hazard lands: a bolt of its energy, or for a ground
   // slam a fault line torn through the floor between them.
   throwAt(h, def, boss) {
+    if (this.extra) return;
     const g = this.game, fx = fxOf(h), rgb = typeRgb(h.t, def.rgb, boss.boss === 'lugia'), color = `rgb(${rgb.join(',')})`;
     if (fx === 'psy' || (boss.boss === 'mewtwo' && (fx === 'storm' || fx === 'pillar'))) g.spawn(new PsychicBeam(boss.x,boss.y-boss.bodyZ,h.x,h.s==='lane'?Math.min(BOUNDS.maxY,boss.y+160):h.y,fx==='pillar'?14:9,.42));
     else if (fx === 'quake' && Math.hypot(h.x - boss.x, h.y - boss.y) > 60) this.trench({ x: boss.x, y: boss.y, x2: h.x, y2: h.y }, rgb);
@@ -678,6 +767,7 @@ export class BossPresenter {
   }
 
   impact(h, def, boss) {
+    if (this.extra) return this.extra.impact(h, fxOf(h));
     const g = this.game, rgb = typeRgb(h.t, def.rgb, boss.boss === 'lugia'), color = `rgb(${rgb.join(',')})`;
     if (boss.boss === 'mewtwo' && h.s === 'circle') g.spawn(new RaidBurst(boss.boss, h.x2 ?? h.x, h.y2 ?? h.y, Math.min(170, h.r * 2 + 30)));
     if (boss.boss === 'lugia' && fxOf(h) === 'beam') shadowSplash(g, h.x2 ?? h.x, h.y2 ?? h.y);
@@ -830,8 +920,9 @@ export class BossPresenter {
 
   // A constant glow of particles around the boss: its own colour, gold while staggered, red in the last stage.
   aura(dt, data, def, boss) {
-    if (boss.hidden || !boss.alive) return;
-    const g = this.game, colors = data.vu > 0 ? ['#ffe28a', '#9e682d', '#20102c'] : data.st >= 4 ? ['#da8aff', '#7d245e', '#29112e', '#0d0917'] : [def.color, '#7c42aa', '#35204d', '#0d0917'];
+    if (boss.hidden || !boss.alive || boss.vanished) return;
+    const g = this.game, colors = data.vu > 0 ? ['#ffe28a', '#9e682d', '#20102c'] : this.extra ? (data.st >= 3 ? ['#e8283f', '#e8c25a', '#2a0d1c', '#07040c'] : ['#e8283f', '#5a2a4a', '#1d1029', '#07040c'])
+      : data.st >= 4 ? ['#da8aff', '#7d245e', '#29112e', '#0d0917'] : [def.color, '#7c42aa', '#35204d', '#0d0917'];
     this.auraAcc += dt * 60 * (quality().particles >= 1000 ? 2 : quality().particles >= 500 ? 1 : 0.35) * (data.st >= 4 ? 1.6 : 1);
     for (; this.auraAcc >= 1; this.auraAcc--) {
       const a = Math.random() * Math.PI * 2, r = boss.radius * (1 + Math.random() * 0.6);
@@ -859,7 +950,7 @@ export class BossPresenter {
 export function drawBossGround(ctx, view, boss) {
   if (!view || !BOSSES[view.id]) return;
   const def = BOSSES[view.id];
-  if (boss && !boss.hidden && boss.alive) {
+  if (boss && !boss.hidden && boss.alive && !boss.vanished) {
     const pulse = 0.5 + 0.5 * Math.sin(view.tm * 4), rgb = view.vu > 0 ? [255, 220, 80] : view.st >= 4 ? [255, 90, 60] : def.rgb;
     const r = boss.radius * (2 + pulse * 0.3), grad = ctx.createRadialGradient(boss.x, boss.y, 2, boss.x, boss.y, r);
     grad.addColorStop(0, 'rgba(8,4,18,0.9)');
@@ -952,7 +1043,7 @@ export function drawBossHud(ctx, view, presenter) {
   ctx.strokeStyle = view.st >= 4 ? '#ff6a4a' : def.color;
   ctx.lineWidth = 1;
   ctx.strokeRect(x - 3.5, y - 1.5, w + 7, 33);
-  outlinedText(ctx, `${view.mg ? 'MEGA ' : ''}${def.name.toUpperCase()} · ${def.stages[view.st - 1]}`, x, y + 9, { size: 9, color: '#ffffff' });
+  outlinedText(ctx, `${view.mg ? 'MEGA ' : ''}${def.name.toUpperCase()}${def.forms ? ` (${def.forms[view.st - 1]})` : ''} · ${def.stages[view.st - 1]}`, x, y + 9, { size: 9, color: '#ffffff' });
   outlinedText(ctx, `${RAID_DIFFICULTY[view.df]?.label ?? ''} · STAGE ${view.st}/4`, x + w, y + 9, { size: 8, color: view.st >= 4 ? '#ffb090' : '#cfe0ff', align: 'right' });
   const by = y + 14, bh = 9;
   ctx.fillStyle = '#1c2536';
@@ -982,7 +1073,7 @@ export function drawBossHud(ctx, view, presenter) {
     outlinedText(ctx, 'STAGGERED — STRIKE NOW!', 180, y + 46, { size: 11, color: on ? '#fff27a' : '#ffd23a', align: 'center', lw: 3 });
   } else if (pending) {
     const on = pending.at - view.tm < 0.5 && Math.floor(view.tm * 10) % 2 === 0;
-    outlinedText(ctx, `⚠ ${attackLabel(view.id, pending.k)} — ${attackHint(pending.k)}`, 180, y + 46, { size: 10, color: on ? '#ffffff' : '#ff8f6a', align: 'center', lw: 3 });
+    outlinedText(ctx, `⚠ ${attackLabel(view.id, pending.k)} — ${attackHint(pending.k, view.id)}`, 180, y + 46, { size: 10, color: on ? '#ffffff' : '#ff8f6a', align: 'center', lw: 3 });
   }
   if (view.in > 0) {
     // Entrance: letterbox bars and the boss's name.
@@ -999,7 +1090,9 @@ export function drawBossHud(ctx, view, presenter) {
     ctx.globalAlpha = a;
     outlinedText(ctx, `STAGE ${view.st}`, 180, 320, { size: 30, family: 'Luckiest Guy', weight: 400, color: view.st >= 4 ? '#ff6a4a' : def.color, align: 'center', lw: 5 });
     outlinedText(ctx, def.stages[view.st - 1], 180, 342, { size: 11, color: '#ffffff', align: 'center', lw: 3 });
-    if (view.st >= 4) outlinedText(ctx, `${def.name.toUpperCase()} IS ENRAGED!`, 180, 360, { size: 10, color: '#ffb090', align: 'center', lw: 3 });
+    if (def.origin === view.st) outlinedText(ctx, `${def.name.toUpperCase()} TOOK ITS ORIGIN FORME!`, 180, 360, { size: 10, color: '#ffd27a', align: 'center', lw: 3 });
+    else if (def.scaryFace === view.st) outlinedText(ctx, `${def.name.toUpperCase()} USED SCARY FACE!`, 180, 360, { size: 10, color: '#ff8aa0', align: 'center', lw: 3 });
+    else if (view.st >= 4) outlinedText(ctx, `${def.name.toUpperCase()} IS ENRAGED!`, 180, 360, { size: 10, color: '#ffb090', align: 'center', lw: 3 });
   }
   ctx.restore();
 }

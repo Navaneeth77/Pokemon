@@ -78,7 +78,7 @@ test('boss difficulty scales HP; hazard shapes hit where drawn', () => {
  assert.equal(hazardHits({ s: 'cover', safe: [[100, 100, 40]] }, 200, 100), true);
 });
 test('every boss runs every stage for a minute without errors', () => {
- for (const id of ['rayquaza', 'mewtwo', 'lugia']) for (const difficulty of ['easy', 'legendary']) {
+ for (const id of ['rayquaza', 'mewtwo', 'lugia', 'giratina']) for (const difficulty of ['easy', 'legendary']) {
   const g = battle(), b = new BossEncounter([g], id, { difficulty });
   for (const frac of [1, 0.7, 0.45, 0.2]) {
    b.boss.hp = b.boss.maxHp * frac;
@@ -136,7 +136,7 @@ test('raid ultimate: timeout hits both players through dodges once; stage change
 });
 
 test('legendary casts anchor position and facing; movement attacks still dash after their telegraph', () => {
- for (const id of ['rayquaza', 'mewtwo', 'lugia']) {
+ for (const id of ['rayquaza', 'mewtwo', 'lugia', 'giratina']) {
   const g = battle(), b = new BossEncounter([g], id);
   b.intro = 0; b.boss.invuln = false; b.boss.x = 180; b.boss.y = 205;
   b.boss.z = 28; b.home = { x: 70, y: 390 }; b.launch([g]);
@@ -186,7 +186,7 @@ test('legendary beam originates at its scaled airborne mouth and expires without
 });
 
 test('every legendary raid pattern and playable move renders through release and cleanup', () => {
- for(const id of ['rayquaza','lugia','mewtwo']) {
+ for(const id of ['rayquaza','lugia','mewtwo', 'giratina']) {
   const patterns=new Set();
   BOSSES[id].attacks.forEach((list,stage)=>list.forEach((kind,sequence)=>{
    if(patterns.has(kind))return;patterns.add(kind);
@@ -248,7 +248,7 @@ import { MOVES } from '../src/moves.js';
 import { resultSummary } from '../src/mastery.js';
 test('restarting raids resets entrance, hazard and ultimate presentation for every legendary', () => {
  const g = battle();
- for (const id of ['rayquaza', 'mewtwo', 'lugia']) {
+ for (const id of ['rayquaza', 'mewtwo', 'lugia', 'giratina']) {
   let previousVisual = null, previousPresenter = null;
   for (let run = 0; run < 2; run++) {
    g.opponentSelection = [id]; g.start();
@@ -270,7 +270,7 @@ test('restarting raids resets entrance, hazard and ultimate presentation for eve
  }
 });
 test('raid cinematics: player winds up without freezing the raid; legendary visuals cannot damage live actors', () => {
- for (const id of ['rayquaza', 'mewtwo', 'lugia']) {
+ for (const id of ['rayquaza', 'mewtwo', 'lugia', 'giratina']) {
   const g = battle(); g.opponentSelection = [id]; g.start(); g.showcase = null; g.state = 'fighting';
   for (const m of [g.player, g.opponent]) { m.hidden = false; m.appear = 0; }
   const b = new BossEncounter([g], id); b.intro = 0;
@@ -453,7 +453,7 @@ test('Shadow Lugia purple beams and storm tint do not affect playable Lugia', ()
 
 import { RaidAreaBurst } from '../src/legendary-effects.js';
 test('all bosses release a sustained visible Nova and cataclysm with their exact safe spaces',()=>{
- for(const id of ['rayquaza','mewtwo','lugia'])for(const kind of ['ring','cataclysm']){
+ for(const id of ['rayquaza','mewtwo','lugia', 'giratina'])for(const kind of ['ring','cataclysm']){
   const g=battle();g.opponentSelection=[id];g.start();g.showcase=null;g.state='fighting';
   for(const m of [g.player,g.opponent]){m.hidden=false;m.appear=0;}
   const raid=new BossEncounter([g],id);raid.intro=0;raid.boss.y=raid.home.y;
@@ -473,7 +473,7 @@ import { RAID_TRACKS } from '../src/music.js';
 test('each raid has its own environment and music while regular arena choices stay unchanged',()=>{
  assert.deepEqual(ARENAS.map(a=>a.id),['mtSilver','viridian','cinnabar','seafoam','indigo']);
  const environments=new Set(),tracks=new Set();
- for(const id of ['rayquaza','mewtwo','lugia']){
+ for(const id of ['rayquaza','mewtwo','lugia', 'giratina']){
   const g=battle();g.opponentSelection=[id];g.arenaId=BOSSES[id].arena;g.start();g.showcase=null;g.state='fighting';
   const raid=new BossEncounter([g],id),environment=arenaById(BOSSES[id].arena);
   assert.ok(environment.raid);assert.equal(g.arena.theme.id,environment.id);environments.add(environment.id);
@@ -481,7 +481,7 @@ test('each raid has its own environment and music while regular arena choices st
   raid.stage=4;assert.equal(g.battleTrack(),RAID_TRACKS[id][1]);tracks.add(g.battleTrack());
   g.raid=null;g.raidState={id,st:4};assert.equal(g.battleTrack(),RAID_TRACKS[id][1],'co-op follows the same boss music');
  }
- assert.equal(environments.size,3);assert.equal(tracks.size,6);
+ assert.equal(environments.size,4);assert.equal(tracks.size,8);
 });
 
 test('Mewtwo raid throws draw one target and one shadow through capture and return',()=>{

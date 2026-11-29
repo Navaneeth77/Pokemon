@@ -125,6 +125,8 @@ Raid bosses alone use the supplied **Shadow Lugia, Armored Mewtwo and Dark Rayqu
 
 - Sprites and portraits: [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab), **CC BY-NC 4.0**, by its contributing artists, under `public/sprites`. See [Mega sprite credits](docs/MEGA-SPRITE-CREDITS.md) for the added forms.
 - Rayquaza: PMD2/PMD1 rips by Redblueyellow and MR.C; Dark Night repaint by Dialga22239. Playable Rayquaza retains the green recolor; raid bosses use the supplied dark palette.
+- Giratina Origin Forme (raid stages 3–4): [SpriteCollab 0487/0001](https://github.com/PMDCollab/SpriteCollab/tree/df29f80745e3c0884920610cc233067d639a8345/sprite/0487/0001), sprite by CHUNSOFT, portrait by CamusZekeSirius and baronessfaron, CC BY-NC 4.0, under `public/sprites/giratina-origin`.
+- Giratina shadow form silhouette (Shadow Force): image supplied by the project owner, artist credit to be added, `public/art/giratina-shadow.webp`.
 - Shadow Lugia: supplied sheet by **LaPokefanatica**. Armored Mewtwo: user-supplied sheet, artist not identified in the supplied image. These are imported pixel assets, not newly generated SpriteCook characters.
 - Trainer sprites and arenas are drawn in code. Sound effects and music are synthesized in code. The server skips arena textures, ground decoration, ambient particles and HUD animation while preserving gameplay callbacks.
 - Fonts: Pixelify Sans (OFL) and Luckiest Guy (Apache 2.0), via Fontsource.

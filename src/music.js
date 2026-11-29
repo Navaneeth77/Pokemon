@@ -34,6 +34,21 @@ const TRACKS = {
     lead:`D5 - A5 - F6 E6 D6 - | F5 - A#5 D6 F6 - E6 D6 | G5 - D6 - A#5 A5 G5 - | E5 A5 C#6 E6 D6 C#6 A5 -
           D6 - F6 - E6 D6 A5 - | C6 A5 F5 A5 C6 - D6 C6 | A#5 - G5 D6 A#5 A5 G5 - | A5 C#6 E6 - D6 C#6 A5 -`,
   },
+  // Giratina: original. A slow F minor lament that creeps down chromatically and leans on diminished chords and
+  // tritones (Distortion World unease), then a driving final-stage version with its own lead.
+  giratinaRaid: {
+    bpm: 132, chords: ['Fm', 'C#', 'Bdim', 'C', 'Fm', 'G#', 'Bdim', 'C', 'C#', 'A#m', 'Fm', 'Edim', 'Fm', 'C#', 'Bdim', 'C'],
+    bass: 'R..OR.O.', drums: 'k..sh.h.', wave: 'triangle', vol: 0.14,
+    lead: `F5 - . C6 B5 - G#5 . | F5 - G#5 C#6 C6 - . . | B5 - D6 F6 - E6 D6 . | E6 - - C6 G5 - E5 -
+           F6 - E6 D#6 D6 - C#6 C6 | D#6 - C6 G#5 . D#5 G#5 C6 | D6 - F6 - G#6 - F6 D6 | E6 - C6 - G5 - E5 -
+           C#6 - . F6 E6 - C#6 . | A#5 - C#6 F6 - E6 C#6 A#5 | C6 - G#5 F5 . B5 C6 . | G5 - A#5 C#6 - E6 - .
+           F6 - . G#6 G6 - F6 E6 | F6 - C#6 G#5 F6 - E6 C#6 | D6 - B5 G#5 F5 - B5 D6 | E6 - - - C6 - B5 -`,
+  },
+  giratinaRage: {
+    bpm: 168, chords: ['Fm', 'Fm', 'C#', 'C', 'Fm', 'Bdim', 'C#', 'C'], bass: 'RRORRROR', drums: 'kkshkhss', wave: 'sawtooth', vol: 0.05,
+    lead: `F5 G#5 C6 F6 E6 - C6 G#5 | F5 G#5 C6 F6 G6 - F6 E6 | F6 - C#6 G#5 F6 - E6 C#6 | E6 - C6 G5 E6 - G6 -
+           G#6 G6 F#6 F6 E6 D#6 D6 C#6 | D6 - F6 - B6 - G#6 F6 | F6 - G#6 C#7 C7 - G#6 F6 | E6 - G6 C7 B6 - G6 E6`,
+  },
   raid: {
     bpm: 156, chords: ['Dm', 'A#', 'Gm', 'A', 'Dm', 'C', 'A#', 'A'], bass: 'R.ROR.RO', drums: 'kkhskhsh', wave: 'sawtooth', vol: 0.045,
     lead: `D5 - A5 D6 F6 - E6 D6 | A#5 - F5 A#5 D6 - C6 A#5 | G5 A5 A#5 D6 G6 - F6 D6 | C#6 - E6 - A5 - C#6 -
@@ -147,9 +162,10 @@ const TRACKS = {
 };
 
 export const RAID_TRACKS = {
-  rayquaza:['rayquazaRaid','rayquazaRage'],mewtwo:['mewtwoRaid','mewtwoRage'],lugia:['lugiaRaid','lugiaRage'],
+  rayquaza:['rayquazaRaid','rayquazaRage'],mewtwo:['mewtwoRaid','mewtwoRage'],lugia:['lugiaRaid','lugiaRage'],giratina:['giratinaRaid','giratinaRage'],
 };
-for(const [base,rage] of Object.values(RAID_TRACKS))TRACKS[rage]={...TRACKS[base],bpm:TRACKS[base].bpm+24,bass:'RRRORROR',drums:'kkshkhss'};
+// A boss without a final-stage theme of its own plays its raid theme faster and harder.
+for(const [base,rage] of Object.values(RAID_TRACKS))TRACKS[rage]??={...TRACKS[base],bpm:TRACKS[base].bpm+24,bass:'RRRORROR',drums:'kkshkhss'};
 
 // Battle theme for each arena (arena.js ids): a battle opens with its arena's theme.
 export const ARENA_TRACK = { mtSilver: 'battle', viridian: 'forest', cinnabar: 'volcano', seafoam: 'sea', indigo: 'league' };

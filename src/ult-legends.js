@@ -9,6 +9,7 @@ import {
   Effect, rand, FIRE, FIRE_BLUE, Glow, Ring, Pillar, Spike, Missile, Beam, BeamLine, PsyDome, ScreenDim, Afterimage, EnergyAura,
   GroundMarker, Lightning, TidalWave, RainbowStreak, Ripple, dustCloud, debris, windBurst, electricBurst, waterSplash, emitCount } from './effects.js';
 import { sfx } from './audio.js';
+import { shadowForceUlt } from './giratina.js';
 import { clampX, clampY, inward, spray, crater, charge, through } from './ult-choreo.js';
 
 const alive = t => t.alive && !t.hidden;
@@ -349,78 +350,9 @@ export const LEGEND_ULTS = {
     a.end(2.4);
   },
 
-  // Shadow Force (Giratina): a portal opens under it and it sinks into the Distortion World, a second portal
-  // stalks the foe, and Giratina bursts out of it from below.
-  shadowForce(a, g, u, t) {
-    const SHADOW = [140, 40, 70], C = ['#d0b8ff', '#7a3a3a', '#140c1c'];
-    g.spawn(new ScreenDim(2.6, 0.75, '10,4,12'));
-    const home = g.spawn(new GroundMarker(u.x, u.y, 40, '60,10,30'));
-    a.owned.push(home);
-    let wisps = 0.5;
-    a.ticks.push(dt => {
-      if ((wisps -= dt) <= 0) return;
-      for (let i = 0, iN = emitCount(a, 'ult-legends363', 2, dt); i < iN; i++) g.particles.spawn({ x: u.x + rand(-30, 30), y: u.y + rand(-12, 12), z: 0, vz: rand(40, 100), life: 0.5, size: rand(3, 6), sizeEnd: 1, colors: ['#7a3a3a', '#2a1020', '#140c1c'] });
-    });
-    sfx.zap(0.5);
-    // It sinks out of sight.
-    a.later(0.4, () => {
-      for (let i = 0; i < 3; i++) g.spawn(new Afterimage(u, 0.25 + i * 0.1, '#7a3a3a'));
-      spray(g, u.x, u.y, u.bodyZ, 18, ['#2a1020', '#7a3a3a'], { speed: 50, up: 80, grav: -40, size: [4, 8] });
-      Object.assign(u, { invuln: true, phasing: true, vanished: true });
-      sfx.whoosh();
-    });
-    a.later(0.65, () => { home.dead = true; });
-    // The portal hunts the foe.
-    let portal = null;
-    a.later(0.6, () => {
-      portal = g.spawn(new GroundMarker(t.x, t.y, 34, '120,30,60'));
-      a.owned.push(portal);
-      a.ticks.push(() => {
-        if (portal.dead) return;
-        portal.set(t.x, t.y);
-        if (Math.random() < 0.5) {
-          const ang = rand(0, Math.PI * 2);
-          g.particles.spawn({ x: t.x + Math.cos(ang) * 34, y: t.y + Math.sin(ang) * 24, z: 0, vx: -Math.sin(ang) * 40, vy: Math.cos(ang) * 30, vz: rand(30, 80), life: 0.4, size: rand(2, 4), colors: ['#d0b8ff', '#7a3a3a'] });
-        }
-      });
-      sfx.zap(0.7);
-    });
-    a.later(1.0, () => g.shake(4, 0.3));
-    // It bursts out from below.
-    a.later(1.35, () => {
-      portal.dead = true;
-      Object.assign(u, { x: t.x, y: t.y, vanished: false, zOverride: 0 });
-      u.face(t.x, t.y + 1);
-      a.anim('Attack', 1.5);
-      let k = 0;
-      a.ticks.push(dt => {
-        if (k >= 1) return;
-        k = Math.min(1, k + dt / 0.35);
-        u.zOverride = 80 * Math.sin(k * Math.PI);
-        g.spawn(new Afterimage(u, 0.25, '#7a3a3a'));
-        if (k >= 1) Object.assign(u, { zOverride: null, invuln: false, phasing: false });
-      });
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        g.spawn(new BeamLine(t.x, t.y, t.x + Math.cos(ang) * 70, t.y + Math.sin(ang) * 40 - 60, 0.4, i % 2 ? '#7a3a3a' : '#2a1020', 5));
-      }
-      crater(a, g, t.x, t.y, { r: 46, rgb: SHADOW, ring: '#d0b8ff', mark: (x, y, r) => g.marks.energy(x, y, r, SHADOW, 6), stop: 0.12 });
-      sfx.roar();
-      a.strike(0.7, { knockback: 200, stagger: 0.7 });
-    });
-    // The shadows close back in.
-    a.later(1.85, () => {
-      let left = 0.3;
-      a.ticks.push(dt => { if ((left -= dt) > 0) inward(g, t.x, t.y, t.bodyZ, 4, 80, ['#140c1c', '#7a3a3a', '#d0b8ff']); });
-    });
-    a.later(2.15, () => {
-      g.spawn(new Ring(t.x, t.y, { r0: 80, r1: 4, life: 0.25, color: '#d0b8ff', width: 4 }));
-      g.spawn(new Glow(t.x, t.y, t.bodyZ, 50, SHADOW, 0.35));
-      g.shake(6, 0.3);
-      a.strike(0.3, { knockback: 160, stagger: 0.4 });
-    });
-    a.end(2.5);
-  },
+  // Shadow Force (Giratina): a whole-arena set piece (giratina.js). The arena turns into its reflection, Giratina
+  // sinks into a rift, phantoms lunge at the foe out of rifts around it, and Giratina erupts from below.
+  shadowForce: shadowForceUlt,
 
   // Blue Flare (Reshiram): its tail turbine spins up a ring of blue fire, it looses a volley of blue fireballs,
   // the flames coil around the foe, and a blue-white inferno erupts. Burns.
