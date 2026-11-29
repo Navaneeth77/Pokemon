@@ -722,3 +722,114 @@ Object.assign(MOVE_ANIMS, {
   clearSmog: volley('poison', 3, { style: 'bomb', rgb: [210, 210, 220], gap: 0.06, scale: 1.1, part: true }),
   vacuumWave: volley('fighting', 2, { style: 'orb', rgb: [200, 220, 255], gap: 0.05, charge: 0.06, dur: 0.18, scale: 1.1, part: true }),
 });
+
+// ── Move audit (29 Nov 2026): moves whose look didn't match the move ──
+// Visual only. A projectile stays a projectile with the speed, hitbox and homing of the orb it replaces
+// (moves.js KEEP_FLIGHT), a strike keeps its timing and a contact move keeps its action; only what is drawn changes.
+// No shake, flash or pause is added.
+const funnel = (dark, main, light, o = {}) => ({ colors: [dark, main, light], ...o });
+const FUNNEL = {
+  wind: funnel('#2a4a6a', '#cfeaff', W, { bits: W, r0: 14, r: 36, height: 96, bands: 7 }),
+  coldWind: funnel('#1f4a4a', '#9fe8c8', W, { bits: '#e8fff6', r0: 14, r: 40, height: 96, bands: 7 }),
+  fire: funnel('#5a1a08', '#ff7a2a', '#ffe08a', { bits: '#fff0a0', r0: 12, r: 28, height: 70 }),
+  magma: funnel('#4a1206', '#ff5a1a', '#ffd060', { bits: '#ffe08a', r0: 14, r: 34, height: 86, bands: 7 }),
+  sand: funnel('#4a3418', '#d8b070', '#fff0c8', { bits: '#8a6630', r0: 12, r: 28, height: 64 }),
+  leaf: funnel('#1f5a22', '#6cc644', '#d8ffb0', { bits: '#b8f070', r0: 12, r: 30, height: 80 }),
+  water: funnel('#1a3a7a', '#3a8ae8', '#d4f1ff', { bits: W, r: 36, height: 0, bands: 5, spin: 7 }),
+};
+// A recipe's light column becomes a funnel that forms `lead` seconds before the blow (same timing and hit).
+function toFunnel(id, vortex, lead = 0.35) {
+  const r = MOVE_ANIMS[id], steps = [];
+  for (const s of r.seq.steps) {
+    if (!s.pillar) { steps.push(s); continue; }
+    const { pillar, ...rest } = s;
+    steps.push(rest, { at: Math.max(0.1, (s.at ?? 0) - lead), vortex: { life: lead + 0.5, ...vortex } });
+  }
+  look(id, { seq: { ...r.seq, steps } });
+}
+toFunnel('hurricane', FUNNEL.wind);
+toFunnel('bleakwindStorm', FUNNEL.coldWind);
+toFunnel('whirlpool', FUNNEL.water);
+toFunnel('magmaStorm', FUNNEL.magma);
+// A projectile that lands and then plays `land` steps on the foe (the hit is the projectile's).
+const thrown = (style, rgb, land, o = {}) => {
+  const c = o.charge ?? 0.2, d = o.dur ?? 0.3, n = o.n ?? 1, gap = o.gap ?? 0.06, steps = [{ at: 0, anim: 'Charge', ...(o.gather && { gather: { colors: o.gather, until: c, radius: 28 } }) }];
+  for (let i = 0; i < n; i++) {
+    const at = c + i * gap;
+    steps.push({ at, ...(i === 0 && { anim: o.anim ?? 'Shoot' }), ...(o.sound && i === 0 && { sound: o.sound }), missile: { style, dur: d, rgb, scale: o.scale ?? 1.2 } });
+    steps.push({ at: at + d, ...(i === n - 1 ? land : {}), hit: { r: 26, knockback: i === n - 1 ? o.kb ?? 120 : 40, stagger: 0.3, ...(o.part && { part: 1 / n }) } });
+  }
+  return { seq: { aim: 'target', end: c + (n - 1) * gap + d + 0.3, steps } };
+};
+const NOTE = [240, 236, 200];
+// The moves below that were single orbs: they keep that orb's flight (moves.js).
+export const KEEP_FLIGHT = new Set(['fireSpin', 'sandTomb', 'leafTornado', 'inferno', 'boneRush', 'bonemerang', 'payDay', 'octazooka', 'barbBarrage', 'orderUp',
+  'attackOrder', 'present', 'round', 'snore', 'echoedVoice', 'uproar', 'absorb', 'megaDrain', 'dreamEater', 'petalDance', 'hyperspaceHole', 'smog',
+  'naturesMadness', 'blastBurnAtk', 'frenzyPlantAtk', 'drumBeating']);
+Object.assign(MOVE_ANIMS, {
+  // Trapping moves: the shot lands and its element spirals round the foe.
+  fireSpin: thrown('flame', [255, 130, 50], { vortex: { life: 0.8, ...FUNNEL.fire }, fx: 'flames', n: 10, mark: 'scorch', markSize: 18 }, { gather: [W, '#ffb070', '#ff5a2a'] }),
+  sandTomb: thrown('bomb', [216, 176, 112], { vortex: { life: 0.8, ...FUNNEL.sand }, fx: 'dust', n: 12, mark: 'fracture', markSize: 18 }, { anim: 'Attack' }),
+  leafTornado: thrown('seed', [140, 210, 90], { vortex: { life: 0.8, ...FUNNEL.leaf }, fx: 'leaves', n: 14 }, { gather: [W, '#c8ff8a', '#3f9a3a'] }),
+  inferno: thrown('flame', [255, 110, 40], { vortex: { life: 0.9, ...FUNNEL.fire, r: 32, height: 95 }, fx: 'flames', n: 22, mark: 'scorch', markSize: 26 }, { scale: 2, charge: 0.3, gather: [W, '#ffb070', '#ff5a2a'], kb: 210 }),
+  // Things that are thrown.
+  boneRush: thrown('bone', [243, 236, 217], { fx: 'dust', n: 8 }, { anim: 'Attack', n: 5, gap: 0.07, dur: 0.26, scale: 1 }),
+  bonemerang: thrown('bone', [243, 236, 217], { fx: 'dust', n: 10 }, { anim: 'Attack', n: 2, gap: 0.16, dur: 0.3, scale: 1.1 }),
+  payDay: thrown('coin', [242, 194, 28], { fx: 'glitter', n: 10 }, { anim: 'Attack', scale: 1.3 }),
+  octazooka: thrown('ink', [18, 14, 28], { burst: { colors: ['#3a3156', '#120e1c', '#120e1c'], n: 14, up: 60 }, mark: 'energy', markRgb: [30, 24, 46], markSize: 18 }, { scale: 1.3 }),
+  barbBarrage: thrown('barb', [176, 96, 208], { fx: 'sludge', n: 10 }, { anim: 'Attack', scale: 1.3 }),
+  orderUp: thrown('tatsugiri', [255, 138, 58], { fx: 'splash', rings: { colors: [W, '#ffb070'], r: 30 } }, { anim: 'Attack', scale: 1.3 }),
+  attackOrder: thrown('combee', [246, 194, 28], { fx: 'leaves', n: 8, rings: { colors: [W, '#f6c21c'], r: 30 } }, { scale: 1.3, dur: 0.34 }),
+  present: thrown('gift', [232, 72, 58], { burst: { colors: [W, '#ffe066', '#e8483a'], n: 16, up: 120 } }, { anim: 'Attack', scale: 1.2 }),
+  // Sound moves: music notes.
+  round: thrown('note', [255, 200, 230], { rings: { colors: [W, '#ffc8e4'], r: 32 } }, { scale: 1.3, sound: 'pulse' }),
+  snore: thrown('note', [200, 190, 255], { rings: { colors: [W, '#c8b0ff'], r: 30 } }, { scale: 1.2 }),
+  echoedVoice: thrown('note', NOTE, { rings: { colors: [W, '#f0f0d8'], r: 32 } }, { scale: 1.3, sound: 'pulse' }),
+  uproar: thrown('note', NOTE, { rings: { colors: [W, '#f0f0d8', '#a8a878'], r: 40 } }, { scale: 1.5, sound: 'roar' }),
+  // Draining moves: the energy comes back to the user.
+  absorb: thrown('seed', [140, 210, 90], { fx: 'leaves', n: 6, siphon: { n: 10 } }, { scale: 0.9 }),
+  megaDrain: thrown('seed', [140, 210, 90], { fx: 'leaves', n: 8, siphon: { n: 14 } }),
+  dreamEater: thrown('orb', [200, 140, 255], { rings: { colors: [W, '#d8b0ff'], r: 30 }, siphon: { n: 14, colors: [W, '#e8d0ff', '#a070e0'] } }, { gather: [W, '#d8b0ff', '#8a50c8'] }),
+  // Petals, a portal, gas, fairy light.
+  petalDance: thrown('petal', [255, 150, 200], { burst: { colors: [W, '#ffd0e8', '#ff8ac0'], n: 18, up: 90 } }, { anim: 'Attack', scale: 1.6, sound: 'wind' }),
+  hyperspaceHole: thrown('orb', [200, 120, 255], { dome: { r: 34, rgb: [190, 110, 255], life: 0.5 }, rings: { colors: [W, '#d8b0ff', '#8a50c8'], r: 40 } }, { gather: [W, '#d8b0ff', '#8a50c8'] }),
+  smog: thrown('bomb', [150, 120, 170], { burst: { colors: ['#d8d0e0', '#a088b8', '#5a4a6a'], n: 26, up: 50 }, fx: 'sludge', n: 8 }),
+  naturesMadness: thrown('orb', [255, 170, 220], { dome: { r: 32, rgb: [255, 170, 220], life: 0.5 }, fx: 'glitter', n: 16 }, { gather: [W, '#ffe0f0', '#f080b0'] }),
+  // Big moves that hit with a single projectile: what it does when it lands.
+  blastBurnAtk: thrown('flame', [255, 120, 40], { burst: { colors: [W, '#ffd070', '#ff5a2a', '#b8461c'], n: 34, up: 160 }, rings: { colors: [W, '#ffb070', '#ff5a2a'], r: 50 }, fx: 'flames', n: 24, mark: 'scorch', markSize: 30, sound: 'explosion' }, { scale: 2.2, charge: 0.35, gather: [W, '#ffb070', '#ff5a2a'], kb: 210 }),
+  frenzyPlantAtk: thrown('seed', [100, 190, 70], { spikes: { n: 7, style: 'vine', spread: 26 }, fx: 'leaves', n: 16, mark: 'leaves' }, { scale: 1.6, charge: 0.3, gather: [W, '#c8ff8a', '#3f9a3a'], kb: 200 }),
+  drumBeating: thrown('seed', [100, 190, 70], { spikes: { n: 4, style: 'vine', spread: 18 }, fx: 'leaves', n: 10 }, { anim: 'Attack', scale: 1.2 }),
+});
+// Strikes whose light column didn't fit: the same timing and hit, the move's own look.
+const unPillar = (id, add) => look(id, { seq: { ...MOVE_ANIMS[id].seq, steps: MOVE_ANIMS[id].seq.steps.map(s => {
+  if (!s.pillar) return s;
+  const { pillar, ...rest } = s;
+  return { ...rest, ...add };
+}) } });
+unPillar('grassKnot', { spikes: { n: 5, style: 'vine', spread: 16 }, fx: 'leaves', n: 10 });
+unPillar('flowerTrick', { burst: { colors: [W, '#ffd0e8', '#ff8ac0', '#62b947'], n: 26, up: 110 }, fx: 'glitter', n: 10 });
+unPillar('scorchingSands', { burst: { colors: ['#fff0c0', '#e8b060', '#b8461c'], n: 26, up: 90 }, fx: 'dust', n: 12 });
+unPillar('makeItRain', { fx: 'glitter', n: 16 });
+look('makeItRain', { seq: { ...MOVE_ANIMS.makeItRain.seq, steps: [...MOVE_ANIMS.makeItRain.seq.steps, { at: 0.12, toss: { n: 7, style: 'coin', rgb: [242, 194, 28], scale: 1.1, spread: 28, dur: 0.34 } }] } });
+look('scorchingSands', { seq: { ...MOVE_ANIMS.scorchingSands.seq, steps: [...MOVE_ANIMS.scorchingSands.seq.steps, { at: 0.2, toss: { n: 4, style: 'bomb', rgb: [232, 176, 96], scale: 0.8, spread: 16, dur: 0.3 } }] } });
+// Storms that blow round the user (the same area hit): a funnel spins up as the wave builds.
+const ownStorm = (id, vortex) => look(id, { windup: [...(MOVE_ANIMS[id]?.windup ?? []), { at: 0.02, vortex: { life: 0.6, r: 56, height: 36, bands: 5, ...vortex }, where: 'user' }] });
+ownStorm('twister', funnel('#2a1a6a', '#8a6aff', '#e8e0ff', { bits: '#c8ff8a' }));
+ownStorm('wildboltStorm', funnel('#3a2a8a', '#fff27a', W, { bits: W }));
+ownStorm('sandsearStorm', funnel('#5a2a10', '#e0a050', '#fff0c8', { bits: '#ffb070' }));
+ownStorm('springtideStorm', funnel('#7a2a6a', '#ffb0d0', W, { bits: W }));
+// Contact moves that roll, charge or crush: the same action with the look of the move.
+const rollIn = (type, colors, o = {}) => ({ ...strike(colors, { anim: o.anim ?? 'Rotate', ...o.melee }), windup: windup(type, { until: o.until ?? 0.2, r: o.r ?? 22, after: true }) });
+Object.assign(MOVE_ANIMS, {
+  flameWheel: { ...rollIn('fire', ['#ff7a2a', '#fff0a0']), impact: impact('fire', { burst: 12 }) },
+  rollout: { ...rollIn('rock', ['#e8dcc0', '#ffffff']), impact: impact('rock', { burst: 8 }) },
+  steelRoller: { ...rollIn('steel', ['#c8d0e0', '#ffffff']), impact: impact('steel', { burst: 8 }) },
+  takeDown: { ...rollIn('normal', ['#ffffff', '#f0f0d8'], { anim: 'Attack', until: 0.14 }), impact: impact('normal', { burst: 8 }) },
+  gigaImpactAtk: { ...rollIn('normal', ['#ffffff', '#c8b0ff'], { anim: 'Attack', until: 0.28, r: 26 }), impact: impact('normal', { big: true, burst: 18, glow: true }).map(({ shake, punch, ...s }) => s) },
+  spark: { ...rollIn('electric', ['#fff27a', '#ffffff'], { anim: 'Attack', until: 0.16 }), impact: impact('electric', { burst: 12 }) },
+  vCreateAtk: { ...rollIn('fire', ['#ff5a2a', '#fff0a0'], { anim: 'Attack', until: 0.26, r: 26 }), impact: [...impact('fire', { burst: 20, slash: 2 })] },
+  flyingPress: { ...rollIn('flying', ['#ffffff', '#cfeaff'], { anim: 'Attack', until: 0.2 }), impact: [...impact('fighting', { burst: 12 }), { at: 0.03, fx: 'wind', n: 16 }] },
+});
+// Crush Claw and Crush Grip keep their rush and land with a claw rake / a crushing grip.
+look('crushClaw', { impact: [{ at: 0, slash: { colors: [W, '#f0f0d8'], n: 3, radius: 18 }, fx: 'dust', n: 8 }] });
+look('crushGrip', { impact: [{ at: 0, rings: { colors: ['#a8a878', W], r: 34 } }, { at: 0.08, rings: { colors: ['#a8a878'], r: 18 } }, { at: 0.12, fx: 'dust', n: 10 }] });

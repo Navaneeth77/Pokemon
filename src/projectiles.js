@@ -238,6 +238,9 @@ Object.assign(ORBS, {
   fire: orb([255, 140, 60], '#fff2c0', FIRE_TRAIL, (g, x, y) => g.marks.scorch(x, y, 12)),
   bigFire: orb([255, 120, 40], '#fff6d0', FIRE_TRAIL, (g, x, y) => { g.marks.scorch(x, y, 20); g.marks.fracture(x, y, 14, 5); },
     { radius: 13, scale: 1.6, speed: 230, knockback: 210 }),
+  // Blue Flare: Reshiram's blue fire (the same fireball, in blue).
+  blueFire: orb([90, 150, 255], '#f0f8ff', ['#e8f4ff', '#6aa8ff', '#2a4ab8'], (g, x, y) => { g.marks.scorch(x, y, 20); g.marks.fracture(x, y, 14, 5); },
+    { radius: 13, scale: 1.6, speed: 230, knockback: 210 }),
   water: orb([90, 160, 255], '#e6f6ff', ['#ffffff', '#86ccff', '#3a8ae8'], (g, x, y) => g.marks.wet(x, y, 12)),
   psy: orb([255, 120, 200], '#fff0fa', ['#ffe0f0', '#ff8ad0', '#c040a0'], energyMark([255, 120, 200]), { speed: 300 }),
   fairy: orb([255, 170, 220], '#fff6fb', ['#ffffff', '#ffc8e4', '#f080b0'], energyMark([255, 160, 210], 16), { radius: 11, scale: 1.2, speed: 230, knockback: 160 }),
@@ -262,7 +265,7 @@ Object.assign(ORBS, {
 });
 // Element of each orb style (Tri Attack's orbs carry their own element).
 const STYLE_ELEM = {
-  fire: 'fire', bigFire: 'fire', water: 'water', shuriken: 'water', ice: 'ice', electric: 'electric', grass: 'grass', leaf: 'grass', stormLeaf: 'grass',
+  fire: 'fire', bigFire: 'fire', blueFire: 'fire', water: 'water', shuriken: 'water', ice: 'ice', electric: 'electric', grass: 'grass', leaf: 'grass', stormLeaf: 'grass',
   mud: 'ground', rock: 'rock', bigRock: 'rock', bug: 'bug', needle: 'bug', steel: 'steel', wind: 'flying', dragon: 'dragon', bigAura: 'fighting', psy: 'psychic', fairy: 'fairy', moon: 'fairy', dark: 'dark', ghost: 'ghost', poison: 'poison', aura: 'fighting', gem: 'rock',
 };
 

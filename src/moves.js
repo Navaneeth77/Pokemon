@@ -11,9 +11,9 @@ import { BOUNDS } from './arena.js';
 import { TYPE_COLORS } from './data/types.js';
 import { MOVEDEX } from './data/movedex.js';
 import { statusMove, setMoveTable } from './effects-resolver.js';
-import { MOVE_ANIMS, TAIL_MOVES, TAIL_TYPES, TAIL_EXTRA } from './data/move-anims.js';
+import { MOVE_ANIMS, TAIL_MOVES, TAIL_TYPES, TAIL_EXTRA, KEEP_FLIGHT } from './data/move-anims.js';
 import { runSequence, tickGather, tickSpot, scheduleSteps, recipeKind } from './move-sequence.js';
-import { profileOf } from './targeting.js';
+import { profileOf, TARGETING_TUNING } from './targeting.js';
 import { BEAM_CLASH_HOLD } from './clash-animation.js';
 import { DashStreak, HazardLanding, ORIGINAL_PULSES, PulseTrain, WeatherArrival, presentationOf, showBeamWake, showMoveCast, showStatusRelease, showStrikeRelease } from './move-presentation.js';
 import { RETIRED_MOVES } from './data/movepool.js';
@@ -3213,8 +3213,9 @@ export const MOVES = {
     dash: { windup: 0.15, dist: 180, dur: 0.18, slash: true, color: '#e8f6ff', ghost: '#cfeaff', knockback: 120 },
   },
   braveBird: {
-    name: 'Brave Bird', type: 'flying', power: 105, cooldown: 2.6, range: 170, minRange: 30, ai: 'dash', tag: 'Flaming dive', Action: Dash,
-    dash: { windup: 0.16, dist: 170, dur: 0.16, color: '#ffb070', ghost: '#ff9a50', width: 4, burst: 'fire', knockback: 230 },
+    name: 'Brave Bird', type: 'flying', power: 105, cooldown: 2.6, range: 170, minRange: 30, ai: 'dash', tag: 'Diving charge', Action: Dash,
+    // Flying, not Fire: the blue-white aura of the recent games, with feathers (no fire burst or scorch mark).
+    dash: { windup: 0.16, dist: 170, dur: 0.16, color: '#bfe4ff', ghost: '#5aa6f0', width: 4, burst: 'type', knockback: 230 },
   },
   dragonRush: {
     name: 'Dragon Rush', type: 'dragon', power: 100, cooldown: 2.6, range: 170, minRange: 30, ai: 'dash', tag: 'Charging rush', Action: Dash,
@@ -3489,6 +3490,8 @@ for (const [id, n] of Object.entries({ ember: 3, rockThrow: 3, smackDown: 3, mud
   const m = MOVES[id];
   if (m?.shot) m.shot = { ...m.shot, spread: Array(n).fill(0), stagger: 0.06, part: true };
 }
+// Blue Flare's fireball is blue (move audit, 29 Nov 2026).
+if (MOVES.blueFlareAtk?.shot) MOVES.blueFlareAtk.shot = { ...MOVES.blueFlareAtk.shot, style: 'blueFire' };
 // Moves with their own staged animation (data/move-anims.js, move-sequence.js).
 class Sequence extends MoveAction {
   start() { runSequence(this); }
@@ -3509,10 +3512,20 @@ for (const [id, r] of Object.entries(MOVE_ANIMS)) {
   if (r.dash && m.dash) { m.dash = { ...m.dash, ...r.dash }; continue; }
   // Anything else that isn't a whole new sequence or stream only adds flourishes to the move's own action.
   if (!r.seq && !r.stream) continue;
+  // A single orb given its own look (data/move-anims.js KEEP_FLIGHT) flies exactly as the orb did: its speed, hitbox,
+  // reach and homing (targeting.js). Only what is drawn changes.
+  const orbHit = KEEP_FLIGHT.has(id) && m.shot ? ORBS[m.shot.style] ?? {} : null;
+  if (orbHit) {
+    const o = orbHit;
+    TARGETING_TUNING[id] = { kind: o.homing ? 'homing' : 'straight', range: m.range ?? 260, hitbox: o.radius ?? 8, speed: o.speed ?? 300,
+      ...(o.homing ? { track: o.homing, trackTime: 1.2, maxTurn: 1.6 } : { track: 0 }), ...TARGETING_TUNING[id] };
+  }
   for (const k of ['shot', 'beam', 'shockwave', 'melee', 'dash', 'stream']) delete m[k];
   if (r.seq) {
     const self = r.seq.aim === 'self', reach = self ? Math.max(...r.seq.steps.map(s => s.hit?.r ?? 0)) : 300;
     Object.assign(m, { Action: Sequence, seq: r.seq, range: reach, minRange: self ? 0 : 30, ai: self ? 'area' : 'ranged', power: m.dex?.power ?? m.power });
+    // ...and hits as it did (the orb's knockback, stagger and hit-stop).
+    if (orbHit) m.seq = { ...m.seq, steps: m.seq.steps.map(s => (s.hit ? { ...s, hit: { ...s.hit, knockback: orbHit.knockback ?? 120, stagger: 0.3, hitstop: 0.03 } } : s)) };
   } else if (r.stream) {
     // A stream lands many small hits: its power is spread over about six of them.
     const colors = r.stream.colors;

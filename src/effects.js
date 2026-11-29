@@ -777,6 +777,67 @@ export class StormSwirl extends Effect {
   }
 }
 
+// A spinning funnel on the ground (Hurricane, Fire Spin, Whirlpool, Sand Tomb…): stacked bands with a dark
+// outline, narrow at the base and wide at the top, carrying bits of its element round. `height` 0 lays it flat
+// on the ground as a whirlpool. The back of each band draws behind the Pokémon ('ground' layer) and the front
+// over it ('air'), so the one caught inside stays in view. Spawn both halves with `spawnVortex`.
+export class Vortex extends Effect {
+  constructor(at, o, front) {
+    super(front ? 'air' : 'ground', o.life ?? 0.8);
+    // `at` is the spot it stands on; a strike's spot drifts after the foe until it locks, and the funnel with it.
+    Object.assign(this, { at, front, r0: o.r0 ?? 8, r1: o.r ?? 30, h: o.height ?? 90, colors: o.colors, bits: o.bits ?? o.colors[1], spin: o.spin ?? 9, bands: o.bands ?? 6 });
+    this.seed = Math.random() * 6;
+  }
+
+  draw(ctx) {
+    const t = this.age / this.life, flat = this.h <= 0;
+    // Grows out of the ground, then thins away at the end.
+    const grow = Math.min(1, this.age / 0.18), a = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
+    const [dark, main, light] = this.colors, n = this.bands, X = this.at.x, Y = this.at.y;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.9 * a;
+    for (let k = 0; k < n; k++) {
+      const f = k / (n - 1);
+      const r = (this.r0 + (this.r1 - this.r0) * (flat ? f : Math.pow(f, 1.2))) * grow;
+      const cy = Y - (flat ? 0 : this.h * f * grow);
+      const cx = X + (flat ? 0 : Math.sin(this.age * 7 + this.seed + f * 2.2) * 4 * f);
+      const ry = r * (flat ? 0.45 : 0.32), rot = this.age * this.spin * (flat ? 0.7 : 1) + k * 1.3 + this.seed;
+      // Front half: the lower half of the ellipse on screen (angles 0..π); back half: π..2π.
+      const from = this.front ? 0 : Math.PI, span = Math.PI;
+      // Each band is two arcs (the wind's streaks) that slide round as it spins; only the part on this side shows.
+      for (let j = 0; j < 2; j++) {
+        const st = (((rot + j * Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2), len = 2.2;
+        const lo = Math.max(st, from), hi = Math.min(st + len, from + span);
+        const lo2 = Math.max(st - Math.PI * 2, from), hi2 = Math.min(st + len - Math.PI * 2, from + span);
+        for (const [p, q] of [[lo, hi], [lo2, hi2], [Math.max(st + Math.PI * 2, from), Math.min(st + len + Math.PI * 2, from + span)]]) {
+          if (q <= p) continue;
+          const w = flat ? 3 : 2 + f * 1.6;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, r, ry, 0, p, q);
+          ctx.strokeStyle = dark; ctx.lineWidth = w + 2.4; ctx.stroke();
+          ctx.strokeStyle = main; ctx.lineWidth = w; ctx.stroke();
+          ctx.strokeStyle = light; ctx.lineWidth = Math.max(1, w * 0.35); ctx.stroke();
+        }
+      }
+      // Bits of the element riding the band (leaves, sand, embers, spray), on this side only.
+      const b = rot * 1.3 + k;
+      const ang = ((b % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (ang >= from && ang <= from + span) {
+        const bx = Math.round(cx + Math.cos(ang) * r), by = Math.round(cy + Math.sin(ang) * ry);
+        ctx.fillStyle = dark; ctx.fillRect(bx - 2, by - 2, 4, 4);
+        ctx.fillStyle = this.bits; ctx.fillRect(bx - 1, by - 1, 2, 2);
+      }
+    }
+    ctx.restore();
+  }
+}
+
+export function spawnVortex(game, at, o) {
+  game.spawn(new Vortex(at, o, false));
+  game.spawn(new Vortex(at, o, true));
+}
+
 export function electricBurst(game, x, y, z, n = 14, theme = null) {
   for (let i = 0; i < n; i++) {
     const a = rand(0, Math.PI * 2), sp = rand(60, 200);
@@ -1168,8 +1229,8 @@ export class Missile extends Effect {
       ctx.lineWidth = 1;
       ctx.stroke();
     } else if (MISSILE_SHAPES[this.style]) {
-      // Shaped projectiles point along their flight.
-      ctx.rotate(Math.atan2(fy, fx));
+      // Shaped projectiles point along their flight (notes, coins and gifts stay upright).
+      if (!UPRIGHT.has(this.style)) ctx.rotate(Math.atan2(fy, fx));
       MISSILE_SHAPES[this.style](ctx, R, G, B, this.age);
     } else {
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 13);
@@ -1308,7 +1369,63 @@ const MISSILE_SHAPES = {
     ctx.beginPath(); ctx.moveTo(10 * f, 0); ctx.quadraticCurveTo(0, 8, -10, 0); ctx.quadraticCurveTo(0, -8, 10 * f, 0); ctx.fill();
     ctx.fillStyle = '#fff0a0'; ctx.beginPath(); ctx.ellipse(2, 0, 4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
   },
+
+  // Thrown things for the moves that throw them (move audit, 29 Nov 2026), in the pixel style of the signature
+  // ultimates: a dark outline round every shape so it reads on the snowy and sandy arenas too.
+  bone(ctx, R, G, B, t) {
+    ctx.rotate(t * 16);
+    px(ctx, '#5a4a36', -8, -2, 16, 4); px(ctx, '#f3ecd9', -8, -1, 16, 2); px(ctx, '#cfc3a6', -8, 0, 16, 1);
+    for (const sx of [-10, 7]) for (const sy of [-4, 1]) { px(ctx, '#5a4a36', sx, sy, 4, 4); px(ctx, '#f3ecd9', sx + 1, sy + 1, 2, 2); }
+  },
+  coin(ctx, R, G, B, t) {
+    const w = Math.max(1, Math.round(Math.abs(Math.cos(t * 12)) * 4));
+    px(ctx, '#6a4a08', -w - 1, -5, w * 2 + 2, 10); px(ctx, '#f2c21c', -w, -4, w * 2, 8); px(ctx, '#fff6b0', -w + 1, -3, Math.max(1, w - 1), 2);
+  },
+  ink(ctx) {
+    ctx.fillStyle = '#120e1c'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.arc(-7, 0, 4, 0, Math.PI * 2); ctx.fill();
+    px(ctx, '#3a3156', -3, -4, 3, 2);
+  },
+  note(ctx, R, G, B, t) {
+    const c = `rgb(${R},${G},${B})`, y = Math.round(Math.sin(t * 14) * 2);
+    px(ctx, '#1b1b2a', -3, y - 1, 6, 5); px(ctx, c, -2, y, 4, 3);
+    px(ctx, '#1b1b2a', 1, y - 10, 3, 11); px(ctx, c, 2, y - 9, 1, 9);
+    px(ctx, '#1b1b2a', 2, y - 10, 5, 4); px(ctx, c, 3, y - 9, 3, 1); px(ctx, c, 5, y - 8, 1, 1);
+  },
+  barb(ctx) {
+    px(ctx, '#2a1030', -7, -2, 14, 4); px(ctx, '#b060d0', -6, -1, 11, 2); px(ctx, '#f0d0ff', 5, -1, 2, 2);
+    px(ctx, '#2a1030', -3, -4, 2, 2); px(ctx, '#2a1030', -3, 2, 2, 2);
+  },
+  petal(ctx, R, G, B, t) {
+    ctx.rotate(Math.sin(t * 18) * 0.7);
+    ctx.fillStyle = '#7a2a4a'; ctx.beginPath(); ctx.ellipse(0, 0, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgb(${R},${G},${B})`; ctx.beginPath(); ctx.ellipse(0, 0, 5.6, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+    px(ctx, '#ffffff', 0, -1, 3, 1);
+  },
+  gift(ctx, R, G, B, t) {
+    const y = Math.round(Math.sin(t * 10) * 1.5);
+    px(ctx, '#2a1a3a', -7, y - 6, 14, 13); px(ctx, '#e8483a', -6, y - 5, 12, 11);
+    px(ctx, '#ffe066', -1, y - 5, 2, 11); px(ctx, '#ffe066', -6, y - 1, 12, 2);
+    px(ctx, '#2a1a3a', -5, y - 10, 4, 4); px(ctx, '#2a1a3a', 1, y - 10, 4, 4); px(ctx, '#ffe066', -4, y - 9, 2, 2); px(ctx, '#ffe066', 2, y - 9, 2, 2);
+  },
+  tatsugiri(ctx, R, G, B, t) {
+    ctx.rotate(Math.sin(t * 9) * 0.3);
+    px(ctx, '#2a1a1a', -7, -5, 14, 10); px(ctx, '#ff8a3a', -6, -4, 12, 8); px(ctx, '#fff0d0', -6, 0, 12, 3);
+    px(ctx, '#2a1a1a', -10, -3, 3, 6); px(ctx, '#ff8a3a', -9, -2, 2, 4); px(ctx, '#1a1010', 3, -2, 2, 2);
+  },
+  combee(ctx, R, G, B, t) {
+    const wing = Math.sin(t * 60) > 0 ? '#ffffff' : '#cfe8ff';
+    for (const [ox, oy] of [[0, 0], [-9, -6], [-8, 7]]) {
+      px(ctx, wing, ox - 5, oy - 5, 3, 2); px(ctx, wing, ox + 3, oy - 5, 3, 2);
+      for (const [dx, dy] of [[-3, -1], [1, -1], [-1, 2]]) { px(ctx, '#5a3a10', ox + dx - 1, oy + dy - 1, 4, 4); px(ctx, '#f6c21c', ox + dx, oy + dy, 2, 2); }
+    }
+  },
 };
+const UPRIGHT = new Set(['note', 'coin', 'gift']);
+// One pixel-art block (the thrown things above).
+function px(ctx, color, x, y, w = 1, h = 1) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x), Math.round(y), w, h);
+}
 
 // A wall of water sweeping across the whole arena from y0 to y1.
 export class TidalWave extends Effect {

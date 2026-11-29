@@ -439,6 +439,22 @@ for (const [baseId, id, name, o] of MEGAS) {
   }
 }
 
+// Mega forms whose attacking stat differs from the base form's get their own default four (move audit, 29 Nov
+// 2026): Mega Mewtwo X is a physical attacker, Mega Charizard Y a special one, and so on. The sets are the canon
+// competitive ones, all from the base species' own pool. A Pokémon on its default moves (none picked in the move
+// picker) switches to them when it Mega Evolves (Pokemon.moves reads the current form); a picked set never changes.
+export const MEGA_KITS = {
+  mewtwoMegaX: ['zenHeadbutt', 'drainPunch', 'icePunch', 'bulkUp'],
+  charizardMegaY: ['fireBlast', 'solarBeam', 'focusBlast', 'roost'],
+  lucarioMegaZ: ['auraSphere', 'flashCannon', 'vacuumWave', 'nastyPlot'],
+  zygardeMega: ['coreEnforcer', 'earthPower', 'dracoMeteorAtk', 'glare'],
+  pidgeotMega: ['hurricane', 'heatWave', 'uTurn', 'roost'],
+  meganiumMega: ['solarBeam', 'weatherBall', 'energyBall', 'synthesis'],
+  froslassMega: ['iceBeam', 'shadowBall', 'spikes', 'taunt'],
+  audinoMega: ['dazzlingGleam', 'wish', 'protect', 'toxic'],
+};
+for (const [id, moves] of Object.entries(MEGA_KITS)) if (SPECIES[id]) SPECIES[id].moves = moves;
+
 // Sizes for species without hand-tuned dimensions (measured from their sprites, see dims.js).
 for (const s of Object.values(SPECIES)) {
   const d = s.bodyZ == null && (DIMS[s.sprite] ?? NATIONAL_DIMS[s.sprite]);

@@ -9,6 +9,7 @@
 //   telegraph a warning circle (or `line`) on the ground at the spot, so the move can be dodged
 //   lightning bolts from the sky into the spot ({ n, width, branches })
 //   pillar    a column of energy at the spot ({ rgb, height })
+//   vortex    a spinning funnel at the spot: a cyclone, fire spin or whirlpool ({ colors: [outline, main, light], r, height, life, bits })
 //   meteors   things falling onto the spot ({ n, style, spread })
 //   spikes    stone or ice spikes bursting out of the ground ({ n, style, spread })
 //   missile   a projectile flying from the user to the spot ({ style, dur, rgb, scale })
@@ -38,7 +39,7 @@
 // so what the player sees and what happens can never drift apart.
 import { spawnStructure, structureField } from './arena-structures.js';
 import { applyHit, dodgesHit, segmentDist, segmentClosest } from './combat.js';
-import { rand, perFrame, emitCount, Glow, Ring, FloatText, Lightning, Pillar, Falling, Spike, Missile, TidalWave, StormCloud, dustCloud, sparkBurst, SlashArc, Beam, PsyDome, Tether, ScreenDim, Afterimage, ChargeOrb, OrbitBlades,
+import { rand, perFrame, emitCount, Glow, Ring, FloatText, Lightning, Pillar, Falling, Spike, Missile, TidalWave, StormCloud, dustCloud, sparkBurst, SlashArc, Beam, PsyDome, Tether, ScreenDim, Afterimage, ChargeOrb, OrbitBlades, spawnVortex,
   waterSplash, electricBurst, leafBurst, iceShatter, metalSparks, debris, windBurst, FIRE } from './effects.js';
 import { sfx } from './audio.js';
 import { WEATHER_TINT } from './data/move-anims.js';
@@ -264,6 +265,7 @@ export function scheduleSteps(action, steps, spot) {
         sfx.thunder();
       }
       if (step.pillar) g.spawn(new Pillar(spot.x, spot.y, step.pillar.life ?? 0.6, step.pillar.rgb, step.pillar.height ?? 220));
+      if (step.vortex) spawnVortex(g, p, step.vortex);
       if (step.meteors) {
         const m = step.meteors;
         for (let i = 0; i < (m.n ?? 3); i++) {

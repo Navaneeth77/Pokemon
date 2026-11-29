@@ -952,6 +952,7 @@ export class UI {
   setActive(mon) {
     const box = $('#moves');
     box.innerHTML = '';
+    this.movesShown = mon.moves.join();
     this.moveEls = mon.moves.map((id, i) => {
       const m = MOVES[id];
       const [c1, c2] = TYPE_COLORS[m.type];
@@ -1067,6 +1068,8 @@ export class UI {
     this.touch?.update();
     if (game.state === 'select' || game.state === 'menu' || game.state === 'cutscene') return;
     const p = game.player;
+    // A Mega form with moves of its own (species.js MEGA_KITS), Transform or Mimic: the cards follow its moves.
+    if (p && p.moves.join() !== this.movesShown) this.setActive(p);
     const locked = game.state !== 'fighting' || p.frozen > 0 || !p.alive || game.switching;
     for (const m of this.moveEls) {
       // Copy shows which move it would take right now.
