@@ -784,8 +784,9 @@ export class StormSwirl extends Effect {
 export class Vortex extends Effect {
   constructor(at, o, front) {
     super(front ? 'air' : 'ground', o.life ?? 0.8);
-    // `at` is the spot it stands on; a strike's spot drifts after the foe until it locks, and the funnel with it.
-    Object.assign(this, { at, front, r0: o.r0 ?? 8, r1: o.r ?? 30, h: o.height ?? 90, colors: o.colors, bits: o.bits ?? o.colors[1], spin: o.spin ?? 9, bands: o.bands ?? 6 });
+    // `at` is the spot it stands on (a live object: a strike's spot drifting after the foe, or a mon); `offset` and
+    // `drift` move it from there (a storm spun up beside the user and drifting outward).
+    Object.assign(this, { at, front, r0: o.r0 ?? 8, r1: o.r ?? 30, h: o.height ?? 90, colors: o.colors, bits: o.bits ?? o.colors[1], spin: o.spin ?? 9, bands: o.bands ?? 6, offset: o.offset ?? [0, 0], drift: o.drift ?? [0, 0] });
     this.seed = Math.random() * 6;
   }
 
@@ -793,43 +794,62 @@ export class Vortex extends Effect {
     const t = this.age / this.life, flat = this.h <= 0;
     // Grows out of the ground, then thins away at the end.
     const grow = Math.min(1, this.age / 0.18), a = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
-    const [dark, main, light] = this.colors, n = this.bands, X = this.at.x, Y = this.at.y;
+    const [dark, main, light] = this.colors, X = this.at.x + this.offset[0] + this.drift[0] * this.age, Y = this.at.y + this.offset[1] + this.drift[1] * this.age;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.globalAlpha = 0.9 * a;
+    if (flat) this.drawFlat(ctx, X, Y, grow, dark, main, light);
+    else this.drawFunnel(ctx, X, Y, grow, a, dark, main, light);
+    ctx.restore();
+  }
+
+  // A whirlpool: flat spiral bands turning on the ground.
+  drawFlat(ctx, X, Y, grow, dark, main, light) {
+    const n = this.bands;
     for (let k = 0; k < n; k++) {
-      const f = k / (n - 1);
-      const r = (this.r0 + (this.r1 - this.r0) * (flat ? f : Math.pow(f, 1.2))) * grow;
-      const cy = Y - (flat ? 0 : this.h * f * grow);
-      const cx = X + (flat ? 0 : Math.sin(this.age * 7 + this.seed + f * 2.2) * 4 * f);
-      const ry = r * (flat ? 0.45 : 0.32), rot = this.age * this.spin * (flat ? 0.7 : 1) + k * 1.3 + this.seed;
-      // Front half: the lower half of the ellipse on screen (angles 0..π); back half: π..2π.
-      const from = this.front ? 0 : Math.PI, span = Math.PI;
-      // Each band is two arcs (the wind's streaks) that slide round as it spins; only the part on this side shows.
+      const f = k / (n - 1), r = (this.r0 + (this.r1 - this.r0) * f) * grow, ry = r * 0.45, rot = this.age * this.spin * 0.7 + k * 1.3 + this.seed;
+      const from = this.front ? 0 : Math.PI;
       for (let j = 0; j < 2; j++) {
         const st = (((rot + j * Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2), len = 2.2;
-        const lo = Math.max(st, from), hi = Math.min(st + len, from + span);
-        const lo2 = Math.max(st - Math.PI * 2, from), hi2 = Math.min(st + len - Math.PI * 2, from + span);
-        for (const [p, q] of [[lo, hi], [lo2, hi2], [Math.max(st + Math.PI * 2, from), Math.min(st + len + Math.PI * 2, from + span)]]) {
+        for (const [p, q] of [[Math.max(st, from), Math.min(st + len, from + Math.PI)], [Math.max(st - Math.PI * 2, from), Math.min(st + len - Math.PI * 2, from + Math.PI)], [Math.max(st + Math.PI * 2, from), Math.min(st + len + Math.PI * 2, from + Math.PI)]]) {
           if (q <= p) continue;
-          const w = flat ? 3 : 2 + f * 1.6;
-          ctx.beginPath();
-          ctx.ellipse(cx, cy, r, ry, 0, p, q);
-          ctx.strokeStyle = dark; ctx.lineWidth = w + 2.4; ctx.stroke();
-          ctx.strokeStyle = main; ctx.lineWidth = w; ctx.stroke();
-          ctx.strokeStyle = light; ctx.lineWidth = Math.max(1, w * 0.35); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(X, Y, r, ry, 0, p, q);
+          ctx.strokeStyle = dark; ctx.lineWidth = 5.4; ctx.stroke(); ctx.strokeStyle = main; ctx.lineWidth = 3; ctx.stroke(); ctx.strokeStyle = light; ctx.lineWidth = 1; ctx.stroke();
         }
       }
-      // Bits of the element riding the band (leaves, sand, embers, spray), on this side only.
-      const b = rot * 1.3 + k;
-      const ang = ((b % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      if (ang >= from && ang <= from + span) {
-        const bx = Math.round(cx + Math.cos(ang) * r), by = Math.round(cy + Math.sin(ang) * ry);
-        ctx.fillStyle = dark; ctx.fillRect(bx - 2, by - 2, 4, 4);
-        ctx.fillStyle = this.bits; ctx.fillRect(bx - 1, by - 1, 2, 2);
+    }
+  }
+
+  // A cyclone, fire spin or sand vortex: a translucent funnel body (its silhouette outlined) with a few fast streaks
+  // whipping round it and bits of its element riding them. The body is drawn behind the Pokémon at 0.35 and in front
+  // at a fainter 0.18, so the one caught inside reads as engulfed but stays in view.
+  drawFunnel(ctx, X, Y, grow, a, dark, main, light) {
+    const H = this.h * grow, N = 10, sway = f => Math.sin(this.age * 7 + this.seed + f * 2.2) * 4 * f;
+    const rad = f => (this.r0 + (this.r1 - this.r0) * Math.pow(f, 1.2)) * grow;
+    const left = [], right = [];
+    for (let i = 0; i <= N; i++) { const f = i / N, cx = X + sway(f), cy = Y - H * f; left.push([cx - rad(f), cy]); right.push([cx + rad(f), cy]); }
+    ctx.beginPath(); left.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); [...right].reverse().forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.ellipse(X + sway(1), Y - H, rad(1), rad(1) * 0.32, 0, 0, Math.PI, true); ctx.closePath();
+    ctx.globalAlpha = (this.front ? 0.22 : 0.5) * a; ctx.fillStyle = main; ctx.fill();
+    ctx.globalAlpha = 0.9 * a;
+    // The silhouette's edges (no rim round the top, so it reads as a whirling body, not a cage).
+    if (!this.front) for (const side of [left, right]) { ctx.beginPath(); side.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.stroke(); }
+    // Four fast streaks spiralling up the body, each a short arc on this side of the funnel.
+    const from = this.front ? 0 : Math.PI;
+    for (let s = 0; s < 4; s++) {
+      const f = ((this.age * 1.6 + s / 4 + this.seed) % 1), r = rad(f), cx = X + sway(f), cy = Y - H * f;
+      const st = this.age * this.spin * 1.6 + s * 1.7 + this.seed, ang = ((st % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const p = Math.max(ang, from), q = Math.min(ang + 1.6, from + Math.PI);
+      if (q > p) {
+        ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.32, 0, p, q);
+        ctx.strokeStyle = dark; ctx.lineWidth = 4.4; ctx.stroke(); ctx.strokeStyle = light; ctx.lineWidth = 2; ctx.stroke();
+      }
+      const b = ang + 0.8;
+      if (b >= from && b <= from + Math.PI) {
+        const bx = Math.round(cx + Math.cos(b) * r), by = Math.round(cy + Math.sin(b) * r * 0.32);
+        ctx.fillStyle = dark; ctx.fillRect(bx - 2, by - 2, 4, 4); ctx.fillStyle = this.bits; ctx.fillRect(bx - 1, by - 1, 2, 2);
       }
     }
-    ctx.restore();
   }
 }
 
@@ -1026,7 +1046,7 @@ export class Spike extends Effect {
   }
 
   draw(ctx) {
-    const grow = Math.min(1, this.age / 0.1), sink = Math.min(1, (this.life - this.age) / (this.sinkFor ?? this.life * 0.3));
+    const grow = Math.min(1, this.age / 0.1) * (this.hs ?? 1), sink = Math.min(1, (this.life - this.age) / (this.sinkFor ?? this.life * 0.3));
     const style = Object.hasOwn(SPIKE_COLORS, this.style) ? this.style : 'stone';
     if (this.variant !== undefined && grow === 1 && sink === 1) {
       // Cache the fully grown shapes. Rising and sinking still use the same animated paths.
@@ -1069,6 +1089,10 @@ export class Spike extends Effect {
     }
   }
 }
+
+// Which falling styles draw as a thrown shape: every shape except the rocks, which keep the grey boulder drawn below
+// (Rock Slide, Rock Tomb).
+export const fallsAsShape = style => style !== 'rock' && style !== 'boulder' && !!MISSILE_SHAPES[style];
 
 // A meteor (draco) or boulder (rock) dropping from the sky onto (x, y), then calling onLand.
 export class Falling extends Effect {
@@ -1150,7 +1174,7 @@ export class Falling extends Effect {
         ctx.closePath(); ctx.fill();ctx.stroke();
         ctx.strokeStyle='#fff2bc';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-6,y-2);ctx.lineTo(x,y+2);ctx.lineTo(x+4,y-4);ctx.stroke();
       }
-    } else if (MISSILE_SHAPES[this.style]) {
+    } else if (fallsAsShape(this.style)) {
       // Any thrown shape can also fall from the sky (an apple, arrows, a giant flame…), pointing down.
       const [R, G, B] = this.rgb;
       ctx.save();
@@ -1187,8 +1211,8 @@ export class Missile extends Effect {
 
   update(dt) {
     this.age += dt;
-    // A live missile is flown by a real projectile (move-sequence.js), which ends it on impact.
-    if (this.live) return !this.dead;
+    // A live missile is flown by a real projectile (move-sequence.js, or a Shot dressed in moves.js), which ends it on impact.
+    if (this.live) return !this.dead && !this.live.dead;
     if (this.age < this.life) return true;
     this.onArrive();
     return false;
@@ -1198,7 +1222,9 @@ export class Missile extends Effect {
     const L = this.live, k = L ? 1 : Math.min(1, this.age / this.life);
     // Where it is and which way it flies (a live missile: its projectile's position and heading).
     const fx = L ? Math.cos(L.angle) * 200 : this.x1 - this.x0, fy = L ? Math.sin(L.angle) * 200 : this.y1 - this.y0;
-    const x = L ? L.x : this.x0 + (this.x1 - this.x0) * k, y = L ? L.y - L.z : this.y0 + (this.y1 - this.y0) * k - this.z;
+    let x = L ? L.x : this.x0 + (this.x1 - this.x0) * k, y = L ? (this.flat ? L.y - 3 : L.y - L.z) : this.y0 + (this.y1 - this.y0) * k - this.z;
+    // `arc`: drawn swinging out to one side of its true path and back (a boomerang), the hit still on the path.
+    if (L && this.arc) { const w = Math.sin(Math.min(1, L.traveled / (L.span || 1)) * Math.PI) * this.arc; x += -Math.sin(L.angle) * w; y += Math.cos(L.angle) * w * 0.7; }
     const [R, G, B] = this.rgb;
     if (this.style === 'shadow') {
       // Wisps of shadow trailing behind, shrinking and fading.

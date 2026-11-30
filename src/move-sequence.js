@@ -11,10 +11,12 @@
 //   pillar    a column of energy at the spot ({ rgb, height })
 //   icons     pixel icons drifting up ({ kind: 'heart'|'note'|'zzz'|…, n, color, on: 'user'|'target', spread, life, rise })
 //   wall      a wall of light in front of the user (or `on: 'target'`) ({ colors, w, h, cross })
-//   coil      bands squeezing the target ({ colors, n }) · web: a web or net over the target ({ colors, r, spark })
-//   gale      a howling blizzard blown from the user across the spot · petals: a wave of petals to the spot
-//   portal    a Hoopa ring at the user or `beside` the foe · emerge: the user bursts out of the `beside` ring
-//   ringWave  a ring of liquid rolling out ({ colors, r }) · breath: a cone of breath to the spot ({ colors, dur })
+//   coil      bands squeezing the target ({ colors, n, twist, dots }) · web: a web or net over the target ({ colors, r, spark })
+//   gale      a howling blizzard blown from the user across the spot · fling: petals flung out from the spot
+//   portal    a Hoopa ring beside the user's hand (outline only) · fist: a ring opens and a fist punches out of it at the foe
+//   ringWave  a ring of liquid rolling out ({ colors, r }) · breath: a cone of breath at the foe, or `radial` all round
+//   blaze     flame tongues licking up round the spot · geyser: water erupting · swarm: bugs circling the foe
+//   face      a shadowy face over the foe · room: a room's box outline · aurora: aurora ribbons over the user
 //   volleyFx  visual-only things thrown to the spot ({ style, n, rgb, dur }) · trail: icons along the line to the spot
 //   lines     beams drawn relative to the spot ({ pts: [[x0, y0, x1, y1]…], colors, width }) · riseBolt: lightning up out of the ground
 //   vortex    a spinning funnel at the spot: a cyclone, fire spin or whirlpool ({ colors: [outline, main, light], r, height, life, bits })
@@ -51,7 +53,7 @@ import { rand, perFrame, emitCount, Glow, Ring, FloatText, Lightning, Pillar, Fa
   waterSplash, electricBurst, leafBurst, iceShatter, metalSparks, debris, windBurst, FIRE } from './effects.js';
 import { sfx } from './audio.js';
 import { WEATHER_TINT } from './data/move-anims.js';
-import { IconFloat, Wall, Coil, Web, SnowGale, PetalWave, HoopaRing, RingWave, Breath } from './move-fx.js';
+import { IconFloat, Wall, spawnCoil, Web, SnowGale, PetalFling, HoopaRing, PortalFist, RingWave, Breath, spawnBlaze, Geyser, Swarm, ShadowFace, RoomBox, AuroraRibbons } from './move-fx.js';
 import { showShotTrail, showStrikeRelease } from './move-presentation.js';
 
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -191,26 +193,35 @@ class SeqShot {
       a.stack.dodgeShown = true;
       g.spawn(new FloatText(t.x, t.y - t.headZ - 10, 'DODGED!', '#bff3ff'));
     }
-    const steps = this.gp.steps.map(s => {
-      const out = { ...s, at: (s.at ?? 0) - this.gp.hitAt };
-      if (!hit) delete out.hit;
-      return out;
-    });
-    g.spawn(new ImpactRunner(a, steps, spot, this));
+    const steps = this.gp.steps.map(s => ({ ...s, at: (s.at ?? 0) - this.gp.hitAt }));
+    g.spawn(new ImpactRunner(a, hit ? steps : missSteps(steps), spot, this));
     return false;
   }
 
   draw() {}
 }
 
+// What still plays where a projectile missed: no hit, and nothing that happens to the foe (icons over it, coils, webs,
+// a drain from it, a swarm round it).
+const ON_FOE = ['hit', 'coil', 'web', 'siphon', 'swarm', 'face', 'fist'];
+export function missSteps(steps) {
+  return steps.map(s => {
+    const out = { ...s };
+    for (const k of ON_FOE) delete out[k];
+    if (out.icons && (out.icons.on ?? 'target') === 'target') delete out.icons;
+    return out;
+  });
+}
+
 // Plays a projectile's impact steps after the move itself may have finished (the user is free to act again).
 class ImpactRunner {
   constructor(a, steps, spot, shot) {
-    Object.assign(this, { src: a, move: shot.move, user: shot.user, game: a.game, target: shot.target, aim: a.aim, stack: a.stack, t: 0, events: [], layer: 'air', holdInCutscene: true });
+    Object.assign(this, { src: a, move: shot.move, user: shot.user, game: a.game, target: shot.target, aim: a.aim ?? shot.angle ?? 0, stack: a.stack ?? {}, t: 0, events: [], layer: 'air', holdInCutscene: true });
     scheduleSteps(this, steps, spot);
   }
   get impactShown() { return this.src.impactShown; }
   set impactShown(v) { this.src.impactShown = v; }
+  get spot() { return this.src.spot; }
   at(time, fn) {
     this.events.push({ time, fn });
     this.events.sort((p, q) => p.time - q.time);
@@ -226,13 +237,34 @@ class ImpactRunner {
   draw() {}
 }
 
-// Runs steps around `spot` (status moves use this for their look, with no hit step).
-export function scheduleSteps(action, steps, spot) {
+// A Shot's own look where one of its projectiles lands (moves.js `land`): the steps play at that spot, those aimed at
+// the foe only if it hit. `shot` is the projectile (its move, user, target and heading).
+export function playLanding(shot, steps, hit) {
+  const src = { game: shot.game, aim: shot.angle, stack: {}, spot: { x: shot.x, y: shot.y } };
+  const all = steps.map(s => ({ ...s }));
+  shot.game.spawn(new ImpactRunner(src, hit ? all : missSteps(all), { x: shot.x, y: shot.y }, shot));
+}
+
+// Steps that point at the foe (a breath, things thrown, icons along the way, bolts from the sky). In a wind-up they are
+// scheduled before the move has a spot of its own, so they aim at where the foe is when they play, within reach.
+const AIMED = ['breath', 'volleyFx', 'trail', 'lightning'];
+function foeSpot(action) {
+  const u = action.user, t = action.target;
+  if (!t?.alive || t.hidden || action.move?.seq?.aim === 'self') return null;
+  const d = Math.hypot(t.x - u.x, t.y - u.y) || 1, reach = reachOf(action.move ?? {});
+  return d <= reach ? { x: t.x, y: t.y } : { x: u.x + ((t.x - u.x) / d) * reach, y: u.y + ((t.y - u.y) / d) * reach };
+}
+
+// Runs steps around `spot` (status moves use this for their look, with no hit step). With `windup`, steps aimed at the
+// foe (AIMED) use the foe's position instead of the user's.
+export function scheduleSteps(action, steps, spot, opts = {}) {
   const { move, user, game: g } = action, t = action.target;
   const marks = [];
   for (const step of steps) {
     action.at(step.at ?? 0, () => {
-      const p = step.where === 'user' ? { x: user.x, y: user.y } : spot;
+      const aim = opts.windup && AIMED.some(k => step[k]) ? foeSpot(action) ?? spot : spot;
+      // On the user: a lasting effect (a funnel, a ring of water, a web) follows it as it moves.
+      const p = step.where === 'user' ? user : spot;
       if (step.anim) action.anim(step.anim, step.speed ?? 1);
       if (step.slash) {
         const s = step.slash;
@@ -267,84 +299,102 @@ export function scheduleSteps(action, steps, spot) {
         (action.marks ??= []).push(marks[marks.length - 1]);
       }
       if (step.lightning) {
-        for (let i = 0; i < (step.lightning.n ?? 1); i++) {
-          const ox = i ? rand(-18, 18) : 0;
-          g.spawn(new Lightning(spot.x + ox, spot.y - (action.cloudAt ?? 260), spot.x + ox * 0.3, spot.y, step.lightning.life ?? 0.3, { width: step.lightning.width ?? 3, branches: step.lightning.branches ?? 4 }));
+        const L = step.lightning, c = L.ring ? user : aim;
+        for (let i = 0; i < (L.n ?? 1); i++) {
+          // `ring`: the bolts strike a ring round the user (a storm it whips up), not the user itself.
+          const a = (i / (L.n ?? 1)) * Math.PI * 2 + rand(-0.3, 0.3), ox = L.ring ? Math.cos(a) * L.ring : i ? rand(-18, 18) : 0, oy = L.ring ? Math.sin(a) * L.ring * 0.6 : 0;
+          g.spawn(new Lightning(c.x + ox, c.y + oy - (action.cloudAt ?? 260), c.x + ox * (L.ring ? 1 : 0.3), c.y + oy, L.life ?? 0.3, { width: L.width ?? 3, branches: L.branches ?? 4 }));
         }
         sfx.thunder();
       }
       if (step.pillar) g.spawn(new Pillar(spot.x, spot.y, step.pillar.life ?? 0.6, step.pillar.rgb, step.pillar.height ?? 220));
       if (step.vortex) spawnVortex(g, p, step.vortex);
       const on = o => (o?.on === 'user' ? user : o?.on === 'spot' ? spot : t);
+      // Icons sit beside a mon's head (never in the status-tag row above it) and rise a little; several alternate sides.
       if (step.icons) {
-        const s = step.icons, at = on(s), mon = at === user || at === t;
-        for (let i = 0; i < (s.n ?? 1); i++) {
-          const ox = (s.n ?? 1) > 1 ? ((i / ((s.n ?? 1) - 1)) - 0.5) * (s.spread ?? 22) : 0;
-          g.spawn(new IconFloat(at, s.kind, { color: s.color, ox: ox + rand(-3, 3), z: (mon ? at.headZ + 4 : 14) + (s.z ?? 0), rise: s.rise ?? 20, life: s.life ?? 0.9, delay: i * (s.stagger ?? 0.08), drift: s.drift ?? 0, scale: s.scale ?? 1, bob: s.bob ?? 0 }));
+        const s = step.icons, at = on(s), mon = at === user || at === t, n = s.n ?? 1;
+        for (let i = 0; i < (mon && at.alive === false ? 0 : n); i++) {
+          const side = (i % 2 ? -1 : 1) * (s.side ?? 1), ox = mon ? side * ((at.radius ?? 14) + 8 + (i >> 1) * 7) : (n > 1 ? ((i / (n - 1)) - 0.5) * (s.spread ?? 22) : 0);
+          g.spawn(new IconFloat(at, s.kind, { color: s.color, ox, z: (mon ? (at.headZ ?? 28) - 2 + (i >> 1) * 5 : 14) + (s.z ?? 0), rise: s.rise ?? 10, life: s.life ?? 0.8, delay: i * (s.stagger ?? 0.08), drift: s.drift ?? 0, scale: s.scale ?? 1, bob: s.bob ?? 0 }));
         }
       }
       if (step.wall) g.spawn(new Wall(step.wall.on === 'target' ? t : user, step.wall.on === 'target' ? user : t, step.wall));
-      if (step.coil && on(step.coil).alive !== false) g.spawn(new Coil(on(step.coil), step.coil));
-      if (step.web) g.spawn(new Web(on(step.web), step.web));
+      if (step.coil && on(step.coil).alive !== false) spawnCoil(g, on(step.coil), step.coil);
+      // `ground`: laid on the ground where the foe stands now (Sticky Web), or round the user's feet (Silk Trap).
+      if (step.web) g.spawn(new Web(step.web.on === 'ground' ? { x: t.x, y: t.y } : step.web.on === 'spot' ? spot : on(step.web), step.web));
       if (step.gale) g.spawn(new SnowGale(user, spot, step.gale));
-      if (step.petals) g.spawn(new PetalWave(user, spot, step.petals));
+      if (step.fling) g.spawn(new PetalFling(p, step.fling));
+      // Hoopa's ring beside its hand: an outline on the ground layer, so Hoopa is never covered.
       if (step.portal) {
-        const s = step.portal;
-        if (s.at === 'beside') {
-          // Right beside the foe, on the side away from its line to the user: the user appears where it isn't looking.
-          const a = Math.atan2(t.y - user.y, t.x - user.x) + (s.side ?? 1) * 1.7, d = t.radius + 38;
-          action.portalAt = { x: t.x + Math.cos(a) * d, y: t.y + Math.sin(a) * d * 0.7 };
-          g.spawn(new HoopaRing(action.portalAt, s));
-        } else g.spawn(new HoopaRing({ x: user.x, y: user.y }, { ...s, z: user.bodyZ }));
+        const a = action.aim ?? 0, d = user.radius + 10, s = step.portal;
+        g.spawn(new HoopaRing({ x: user.x + Math.cos(a + 1.2) * d, y: user.y + Math.sin(a + 1.2) * d * 0.6 }, { ...s, outline: true, layer: 'ground', z: user.bodyZ * 0.6 }));
       }
-      if (step.emerge && action.portalAt && user.sprite?.anim) {
-        const e = new Afterimage(user, step.emerge.life ?? 0.35, step.emerge.color ?? '#c890ff');
-        e.snap.x = action.portalAt.x; e.snap.y = action.portalAt.y - 12;
-        g.spawn(e);
+      if (step.fist && t.alive) {
+        // Just short of the foe, on the line from where the shot comes in.
+        // Out in front of the foe (never over it), the fist reaching in.
+        const a = Math.atan2(t.y - spot.y, t.x - spot.x) || action.aim || 0, d = t.radius + 28;
+        g.spawn(new PortalFist({ x: t.x - Math.cos(a) * d, y: t.y - Math.sin(a) * d * 0.7, z: t.bodyZ * 0.7 }, a, step.fist));
       }
+      if (step.blaze) spawnBlaze(g, step.blaze.on === 'user' ? user : step.blaze.on === 'target' && t.alive ? t : p, step.blaze);
+      if (step.geyser) g.spawn(new Geyser(g, p, step.geyser));
+      if (step.swarm && on(step.swarm).alive) g.spawn(new Swarm(on(step.swarm), step.swarm));
+      if (step.face && on(step.face).alive) g.spawn(new ShadowFace(on(step.face), step.face));
+      if (step.room) g.spawn(new RoomBox(user, step.room));
+      if (step.aurora) g.spawn(new AuroraRibbons(user, step.aurora));
       // Visual-only things thrown alongside a move (armour plates beside Armor Cannon's beam, gears with Gear Grind):
       // they fly to the spot and never hit anything themselves.
       if (step.volleyFx) {
-        const s = step.volleyFx, m = action.mouth();
+        const s = step.volleyFx, m = action.mouth(), to = s.back && t.alive ? user : aim, from = s.back && t.alive ? { x: t.x, y: t.y, z: t.bodyZ } : m;
         for (let i = 0; i < (s.n ?? 3); i++) action.at(action.t + i * (s.gap ?? 0.07), () => {
           const sp = s.spread ?? 14;
-          g.spawn(new Missile(m.x, m.y, spot.x + rand(-sp, sp), spot.y + rand(-sp, sp) * 0.6, m.z, s.dur ?? 0.3, s.style, () => {}, s.rgb ?? [255, 255, 255], s.scale ?? 1));
+          // `back`: thrown from the foe to the user (Covet's stolen item, the foe's half of a swap).
+          g.spawn(new Missile(from.x, from.y, to.x + rand(-sp, sp), to.y + rand(-sp, sp) * 0.6, from.z, s.dur ?? 0.3, s.style, () => {}, s.rgb ?? [255, 255, 255], s.scale ?? 1));
         });
       }
       // Icons spread along the line from the user to the spot (bubbles in Bubble Beam, notes in a song).
       if (step.trail) {
         const s = step.trail, n = s.n ?? 6;
         for (let i = 0; i < n; i++) {
-          const k = (i + 0.5) / n, at = { x: user.x + (spot.x - user.x) * k + rand(-8, 8), y: user.y + (spot.y - user.y) * k + rand(-5, 5) };
+          const k = (i + 0.5) / n, at = { x: user.x + (aim.x - user.x) * k + rand(-8, 8), y: user.y + (aim.y - user.y) * k + rand(-5, 5) };
           g.spawn(new IconFloat(at, s.kind, { color: s.color, z: user.bodyZ * (1 - k) + 14 * k, rise: s.rise ?? 10, life: s.life ?? 0.5, delay: k * (s.travel ?? 0.2), scale: s.scale ?? 1 }));
         }
       }
-      if (step.ringWave) g.spawn(new RingWave(p.x, p.y, step.ringWave));
-      if (step.breath) g.spawn(new Breath(g, user, spot, step.breath));
+      if (step.ringWave) g.spawn(new RingWave(p.x, p.y, { ...step.ringWave, game: g }));
+      if (step.breath) g.spawn(new Breath(g, user, aim, step.breath));
       if (step.lines) {
         const s = step.lines;
         for (const [x0, y0, x1, y1] of s.pts) g.spawn(new Beam(spot.x + x0, spot.y + y0 - 10, spot.x + x1, spot.y + y1 - 10, s.life ?? 0.35, { width: s.width ?? 8, colors: s.colors }));
       }
       if (step.riseBolt) for (let i = 0; i < (step.riseBolt.n ?? 2); i++) g.spawn(new Lightning(p.x + rand(-10, 10), p.y, p.x + rand(-6, 6), p.y - (step.riseBolt.h ?? 120), step.riseBolt.life ?? 0.3, { width: step.riseBolt.width ?? 3, branches: 4 }));
+      // Bolts striking down onto the spot from just above it (Zing Zap), not from the sky.
+      if (step.dropBolt) g.spawn(new Lightning(p.x + rand(-4, 4), p.y - (step.dropBolt.h ?? 60), p.x, p.y - 6, step.dropBolt.life ?? 0.15, { width: step.dropBolt.width ?? 3, branches: 2 }));
       if (step.meteors) {
         const m = step.meteors;
         for (let i = 0; i < (m.n ?? 3); i++) {
           const x = spot.x + rand(-(m.spread ?? 20), m.spread ?? 20), y = spot.y + rand(-(m.spread ?? 20), m.spread ?? 20) * 0.6;
-          const f = g.spawn(new Falling(x, y, (m.dur ?? 0.45) + i * 0.08, m.style ?? 'rock', () => { dustCloud(g, x, y, 6, 4); m.mark && g.marks[m.mark]?.(x, y, 12, 4); }, m.rgb));
+          const f = g.spawn(new Falling(x, y, (m.dur ?? 0.45) + i * (m.stagger ?? 0.08), m.style ?? 'rock', () => { dustCloud(g, x, y, 6, 4); m.mark && g.marks[m.mark]?.(x, y, 12, 4); }, m.rgb));
           if (m.scale) f.scale = m.scale;
         }
       }
       if (step.spikes) {
-        const s = step.spikes;
+        const s = step.spikes, c = step.where === 'user' ? user : spot;
         const field = s.structure ? (action.structureField ??= structureField()) : null;
         for (let i = 0; i < (s.n ?? 5); i++) {
           const a = (i / (s.n ?? 5)) * Math.PI * 2;
-          const r = i ? (field ? (s.spread ?? 22) * (i % 2 ? 0.92 : 0.7) : rand(6, s.spread ?? 22)) : 0;
-          const x = spot.x + Math.cos(a) * r, y = spot.y + Math.sin(a) * r * 0.6;
+          // `ring`: round a mon's feet, outside its body, behind it and to its sides only, so it stays in view (Ingrain,
+          // Spiky Shield).
+          if (s.ring && Math.sin(a) > 0.35) continue;
+          const r = s.ring ? (c.radius ?? 14) + 10 : i ? (field ? (s.spread ?? 22) * (i % 2 ? 0.92 : 0.7) : rand(6, s.spread ?? 22)) : 0;
+          const x = c.x + Math.cos(a) * r, y = c.y + Math.sin(a) * r * 0.6;
           if (field) spawnStructure(g, user, field, x, y, { style: s.style, type: action.move.type });
-          else g.spawn(new Spike(x, y, s.style ?? 'rock', s.life ?? 0.7));
+          // In a ring, the ones in front of the mon stay low so it is never hidden.
+          // Ring spikes behind the mon draw under its sprite.
+          else { const sp = g.spawn(new Spike(x, y, s.style ?? 'rock', s.life ?? 0.7)); if (s.ring && sp) Object.assign(sp, { hs: 0.55, layer: Math.sin(a) < -0.2 ? 'ground' : 'air' }); }
         }
-        g.marks.fracture(spot.x, spot.y, (s.spread ?? 22) + 8, 6);
+        // Stone cracks the ground; vines leave leaves, ice leaves frost.
+        const mk = { vine: 'leaves', grass: 'leaves', ice: 'frost' }[s.style] ?? (s.style === 'dark' ? null : 'fracture');
+        if (mk === 'fracture') g.marks.fracture(c.x, c.y, (s.spread ?? 22) + 8, 6);
+        else if (mk) g.marks[mk]?.(c.x, c.y, (s.spread ?? 22) + 4, 6);
       }
       if (step.missile) {
         const ms = step.missile, m = action.mouth();
@@ -352,6 +402,11 @@ export function scheduleSteps(action, steps, spot) {
         g.spawn(new Missile(m.x, m.y, spot.x, spot.y, m.z, ms.dur ?? 0.35, ms.style ?? 'orb', () => {}, rgb ?? [255, 255, 255], ms.scale ?? 1));
       }
       if (step.blades) g.spawn(new OrbitBlades(user, step.blades.life ?? 0.65));
+      // One thing dropping onto the foe from just above it (Poltergeist's item).
+      if (step.drop && t.alive) {
+        const d = step.drop, f = g.spawn(new Falling(t.x, t.y, d.dur ?? 0.2, d.style, () => dustCloud(g, t.x, t.y, 6, 4), d.rgb));
+        if (f) Object.assign(f, { h: d.h ?? 60, scale: d.scale ?? 1 });
+      }
       if (step.toss && t) {
         const s = step.toss;
         for (let i = 0; i < (s.n ?? 3); i++) {
@@ -360,9 +415,9 @@ export function scheduleSteps(action, steps, spot) {
         }
       }
       if (step.siphon) {
-        const s = step.siphon;
+        const s = step.siphon, src = s.from === 'target' && t.alive ? t : spot;
         for (let i = 0; i < (s.n ?? 12); i++) {
-          const life = rand(0.55, 0.8), x = spot.x + rand(-12, 12), y = spot.y + rand(-6, 6);
+          const life = rand(0.55, 0.8), x = src.x + rand(-12, 12), y = src.y + rand(-6, 6);
           g.particles.spawn({ x, y, z: rand(8, 26), vx: (user.x - x) / life, vy: (user.y - y) / life, vz: rand(-10, 10), life, size: rand(3, 4.5), sizeEnd: 2, colors: s.colors ?? ['#ffffff', '#d8ffb0', '#7ae050'], fade: false });
         }
       }
@@ -371,7 +426,8 @@ export function scheduleSteps(action, steps, spot) {
         g.spawn(new ChargeOrb(m.x, m.y, m.z, o.life ?? 0.3, o.style ?? 'orb', o.rgb, o.scale ?? 1));
       }
       if (step.wave) g.spawn(new TidalWave(spot.y + 70, spot.y - 70, step.wave.life ?? 0.6, step.wave.rgb, !!step.wave.foam));
-      if (step.rings) step.rings.colors.forEach((c, i) => g.spawn(new Ring(p.x, p.y, { r0: 4, r1: (step.rings.r ?? 40) * (1 - i * 0.2), life: 0.3 + i * 0.08, color: c, width: 4 - i })));
+      // `shrink`: the rings close in instead of spreading out (Defense Curl tucking in, Gravity pressing down).
+      if (step.rings) step.rings.colors.forEach((c, i) => { const R = (step.rings.r ?? 40) * (1 - i * 0.2); g.spawn(new Ring(p.x, p.y, { r0: step.rings.shrink ? R : 4, r1: step.rings.shrink ? 6 : R, life: 0.3 + i * 0.08, color: c, width: 4 - i })); });
       if (step.burst) {
         const b = step.burst;
         for (let i = 0; i < (b.n ?? 14); i++) {
@@ -450,11 +506,19 @@ const FX = {
   },
   // Feathers flung out, fluttering down.
   feathers: (g, p, s) => {
-    for (let i = 0; i < (s.n ?? 10); i++) g.particles.spawn({ x: p.x, y: p.y, z: 14, vx: rand(-90, 90), vy: rand(-40, 40), vz: rand(30, 90), gz: 70, drag: 2.5, life: rand(0.7, 1.1), size: rand(2, 3), colors: ['#ffffff', '#f0f0f0', '#d8d8d8'] });
+    for (let i = 0; i < (s.n ?? 10); i++) g.particles.spawn({ x: p.x, y: p.y, z: 14, vx: rand(-90, 90), vy: rand(-40, 40), vz: rand(30, 90), gz: 70, drag: 2.5, life: rand(0.7, 1.1), size: rand(2, 3), colors: ['#ffffff', '#c8d0dc', '#8a96a8'] });
   },
   // Wisps of shadow curling up and fading.
   wisps: (g, p, s) => {
     for (let i = 0; i < (s.n ?? 14); i++) g.particles.spawn({ x: p.x + rand(-12, 12), y: p.y + rand(-5, 5), z: rand(6, 24), vx: rand(-20, 20), vz: rand(30, 70), gz: -20, drag: 1, life: rand(0.5, 0.9), size: rand(2, 4), sizeEnd: 1, colors: ['#c8a0ff', '#7a48b8', '#3a2050'] });
+  },
+  // Gas: soft puffs that hang and drift, each with a darker rim so it reads on snow.
+  gas: (g, p, s) => {
+    for (let i = 0; i < (s.n ?? 8); i++) {
+      const sp = s.spread ?? 14, x = p.x + rand(-sp, sp), y = p.y + rand(-sp, sp) * 0.5, z = rand(6, 22), vx = rand(-18, 18), vz = rand(4, 16), life = rand(0.6, 0.9), size = rand(5, 7);
+      g.particles.spawn({ x, y, z, vx, vz, drag: 1.5, life, size: size + 2, sizeEnd: size + 6, colors: [s.dark ?? '#4a3a5a'], alpha: 0.45, round: true });
+      g.particles.spawn({ x, y, z, vx, vz, drag: 1.5, life, size, sizeEnd: size + 4, colors: s.colors ?? ['#d8d0e0', '#a088b8'], alpha: 0.9, round: true });
+    }
   },
   flames: (g, p, s) => {
     for (let i = 0; i < (s.n ?? 18); i++) g.particles.spawn({ x: p.x + rand(-10, 10), y: p.y + rand(-6, 6), z: rand(2, 10), vx: rand(-40, 40), vy: rand(-20, 20), vz: rand(60, 160), life: rand(0.4, 0.7), size: rand(3, 6), sizeEnd: 1, colors: FIRE });
@@ -471,6 +535,12 @@ export function tickGather(action, dt) {
     if (l.ghost && perFrame(0.5, dt)) action.game.spawn(new Afterimage(u, 0.2, l.ghost));
     if (k >= 1) action.lunge = null;
   }
+  tickAura(action, dt);
+}
+
+// Energy circling the user (`orbit`) or streaming into it (`gather`) until its time is up. Any move's wind-up can use it.
+export function tickAura(action, dt) {
+  const u = action.user;
   const o = action.orbit;
   if (o && action.t <= o.end) {
     const a = action.t * 9;

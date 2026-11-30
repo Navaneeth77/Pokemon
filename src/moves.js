@@ -11,9 +11,10 @@ import { BOUNDS } from './arena.js';
 import { TYPE_COLORS } from './data/types.js';
 import { MOVEDEX } from './data/movedex.js';
 import { statusMove, setMoveTable } from './effects-resolver.js';
-import { MOVE_ANIMS, TAIL_MOVES, TAIL_TYPES, TAIL_EXTRA, KEEP_FLIGHT } from './data/move-anims.js';
-import { runSequence, tickGather, tickSpot, scheduleSteps, recipeKind } from './move-sequence.js';
-import { profileOf, TARGETING_TUNING } from './targeting.js';
+import { MOVE_ANIMS, TAIL_MOVES, TAIL_TYPES, TAIL_EXTRA } from './data/move-anims.js';
+import { runSequence, tickGather, tickAura, tickSpot, scheduleSteps, recipeKind, playLanding } from './move-sequence.js';
+import { PetalStream } from './move-fx.js';
+import { profileOf } from './targeting.js';
 import { BEAM_CLASH_HOLD } from './clash-animation.js';
 import { DashStreak, HazardLanding, ORIGINAL_PULSES, PulseTrain, WeatherArrival, presentationOf, showBeamWake, showMoveCast, showStatusRelease, showStrikeRelease } from './move-presentation.js';
 import { RETIRED_MOVES } from './data/movepool.js';
@@ -72,8 +73,9 @@ class MoveAction {
     user.face(this.target.x, this.target.y);
     this.start();
     showMoveCast(game, move, user, this.aim);
-    // A move's wind-up flourish (data/move-anims.js `windup` steps) around the user.
-    if (move.windup) scheduleSteps(this, move.windup, { x: user.x, y: user.y });
+    // A move's wind-up flourish (data/move-anims.js `windup` steps) around the user; a breath or anything thrown in it
+    // aims at the foe.
+    if (move.windup) scheduleSteps(this, move.windup, { x: user.x, y: user.y }, { windup: true });
   }
 
   at(time, fn) {
@@ -85,6 +87,8 @@ class MoveAction {
     this.t += dt;
     while (!this.done && this.events.length && this.events[0].time <= this.t) this.events.shift().fn();
     if (!this.done) this.tick(dt);
+    // A wind-up's energy gathering into the user or circling it (visual only; Sequences run this in their own tick).
+    if (!this.done && !this.seqTick && (this.gatherUntil || this.orbit)) tickAura(this, dt);
   }
 
   tick() {}
@@ -570,6 +574,26 @@ class Shot extends MoveAction {
     this.converge(70, dt, this.move.shot.chargeColors ?? ['#ffffff'], 24);
   }
 
+  // A shot drawn as what the move throws (data/move-anims.js `shotLook`): the projectile flies and hits exactly as
+  // before; a shape is drawn on it, its own look plays where it lands (`land`), and Hyperspace Hole's fist punches out
+  // of a ring just before it arrives (`near`).
+  dress(p, i) {
+    const L = this.move.look, rgb = L.rgb ?? [255, 255, 255];
+    p.look = L;
+    p.trailColors = [`rgb(${rgb.map(c => Math.min(255, c + 70)).join(',')})`, `rgb(${rgb.join(',')})`, `rgb(${rgb.map(c => c >> 1).join(',')})`];
+    p.glowRgb = rgb;
+    if (L.style !== 'none') {
+      const v = this.game.spawn(new Missile(p.x, p.y, p.x, p.y, p.z, 99, L.style, () => {}, rgb, L.scale ?? 1));
+      Object.assign(v, { live: p, arc: L.arc && i % 2 ? L.arc : 0, flat: !!L.ground });
+    }
+    if (L.petals) this.game.spawn(new PetalStream(p));
+    const land = this.move.land;
+    if (land?.length) p.onLand = hit => playLanding(p, land, hit);
+    // Its own landing draws its own mark (ink, frost…), not the orb's.
+    p.noMark = !!land?.some(st => st.mark);
+    if (L.near) p.onNear = { lead: L.near.lead ?? 0.12, fn: () => playLanding(p, L.near.steps, true) };
+  }
+
   empower(t) {
     const u = this.user;
     u.buffT = t;
@@ -585,6 +609,7 @@ class Shot extends MoveAction {
     const projectile=this.game.spawn(style
       ? new Orb(this.game, this.user, this.move, m.x, m.y, m.z, ang, style, i)
       : new AirBlade(this.game, this.user, this.move, m.x, m.y, m.z, ang));
+    if (this.move.look) this.dress(projectile, i);
     // A split volley: the shots share one hit (one added effect) and each carries a part of it.
     // All shots of one cast count as one dodge (DODGED! and its ultimate charge once).
     projectile.volley = (this.dodgeVolley ??= {});
@@ -765,8 +790,19 @@ class Utility extends MoveAction {
         r0: this.user.radius + 28, r1: this.user.radius + 4, life: release, color: TYPE_COLORS[type][0], width: 3, hold: true,
       }));
     }
-    // A status move's own look (data/move-anims.js `fx`), around the user (or the foe for aimed moves).
-    if (this.move.fx) scheduleSteps(this, this.move.fx, c.kind === 'ray' || c.aim ? { x: this.target.x, y: this.target.y } : { x: this.user.x, y: this.user.y });
+    // A status move's own look (data/move-anims.js `fx`), around the user (or the foe for aimed moves). What it does
+    // to the foe (icons over it, bands, a web, a drain) is its result: that plays only if the move works. A setup
+    // move's look plays as it releases, not while it is still setting up; a trail of icons arrives as it releases.
+    const aimed = c.kind === 'ray' || c.aim;
+    if (this.move.fx) {
+      const spot = aimed ? { x: this.target.x, y: this.target.y } : { x: this.user.x, y: this.user.y }, shift = this.settingUp ? Math.max(0, release - 0.1) : 0;
+      const cast = [], result = [];
+      // Aimed moves: what lands on the foe is the result. Moves on the user: all of it is (Rest's Zzz, Aurora Veil's
+      // ribbons), so a move that fails shows nothing but its wind-up.
+      for (const st of this.move.fx) ((aimed ? onFoe(st) : !st.anim) ? result : cast).push(st);
+      scheduleSteps(this, cast.map(st => ({ ...st, at: st.trail ? Math.max(0, release - (st.trail.travel ?? 0.2)) : (st.at ?? 0) + (st.anim ? 0 : shift) })), spot);
+      if (result.length) this.resultFx = { steps: result, spot };
+    }
     this.anim(c.anim ?? 'Charge', 1);
     this.at(release, () => {
       this.settingUp = false;
@@ -780,7 +816,12 @@ class Utility extends MoveAction {
         return UTIL_FX[c.kind](this, this.game, foe, c);
       }
       if (c.kind !== 'ray') showStatusRelease(this.game, this.move, this.user, foe);
-      UTIL_FX[c.kind](this, this.game, this.user, c);
+      const failed = failsDuring(this.game, () => UTIL_FX[c.kind](this, this.game, this.user, c));
+      const R = this.resultFx;
+      if (R && !failed) {
+        const t0 = Math.min(...R.steps.map(st => st.at ?? 0));
+        scheduleSteps(this, R.steps.map(st => ({ ...st, at: this.t + 0.02 + (st.at ?? 0) - t0 })), R.spot);
+      }
     });
     this.at(end, () => this.finish(0.08));
   }
@@ -788,6 +829,20 @@ class Utility extends MoveAction {
   cleanup() {
     if (this.setupRing) this.setupRing.dead = true;
   }
+}
+
+// A status move's result on the foe (data/move-anims.js `fx`): icons over it (on: 'target', the default), bands, a web,
+// a drain from it.
+const FOE_KEYS = ['coil', 'web', 'siphon', 'swarm', 'face'];
+const onFoe = st => FOE_KEYS.some(k => st[k] && (st[k].on ?? 'target') === 'target') || (st.icons && (st.icons.on ?? 'target') === 'target');
+// Whether a move failed while `fn` ran: it said so over a Pokémon (IT FAILED!, MISSED!, NO EFFECT, BLOCKED!, IMMUNE…).
+const FAIL_TEXT = /FAIL|NO EFFECT|MISSED|BLOCKED|BOUNCED|IMMUNE|UPROAR|SAFEGUARD|PROTECTED|RESISTED|ALREADY|WON'T/i;
+function failsDuring(g, fn) {
+  let failed = false;
+  const spawn = g.spawn;
+  g.spawn = e => { if (typeof e?.text === 'string' && FAIL_TEXT.test(e.text)) failed = true; return spawn.call(g, e); };
+  try { if (fn() === false) failed = true; } finally { g.spawn = spawn; }
+  return failed;
 }
 
 const UTIL_FX = {
@@ -825,8 +880,9 @@ const UTIL_FX = {
   // A status move aimed at the foe (see the moves above).
   ray(a, g, u, c) {
     const f = u.foe;
-    if (!f?.alive || f.hidden) return;
-    g.spawn(new BeamLine(u.x, u.y - u.bodyZ, f.x, f.y - f.bodyZ, 0.25, c.color, 3));
+    if (!f?.alive || f.hidden) return false;
+    // A move whose look sends something along the way (notes, hearts, swirls, Will-O-Wisp's flames) needs no ray line.
+    if (!a.move.fx?.some(st => st.trail || st.volleyFx)) g.spawn(new BeamLine(u.x, u.y - u.bodyZ, f.x, f.y - f.bodyZ, 0.25, c.color, 3));
     const types = f.typeOverride ?? (f.tera ? [f.tera] : f.species.types);
     if (f.untouchable || u.distTo(f) > 300) return g.floatText(f, 'MISSED!', '#c9d2de');
     if (c.immune?.some(t => types.includes(t)) || (c.powder && (types.includes('grass') || ITEMS[f.item]?.powderProof))) {
@@ -838,7 +894,7 @@ const UTIL_FX = {
     showStatusRelease(g, a.move, u, f);
     if (c.seed) return g.seed(f, u);
     if (c.boosts) return g.stage(f, c.boosts, u);
-    g.applyStatus(f, c.status, { source: u, dur: c.dur, toxic: c.toxic });
+    return g.applyStatus(f, c.status, { source: u, dur: c.dur, toxic: c.toxic });
   },
   // Status moves with rules of their own (effects-resolver.js).
   special(a, g, u) {
@@ -3500,11 +3556,9 @@ for (const [id, n] of Object.entries({ ember: 3, rockThrow: 3, smackDown: 3, mud
   const m = MOVES[id];
   if (m?.shot) m.shot = { ...m.shot, spread: Array(n).fill(0), stagger: 0.06, part: true };
 }
-// Blue Flare's fireball is blue (move audit, 29 Nov 2026).
-if (MOVES.blueFlareAtk?.shot) MOVES.blueFlareAtk.shot = { ...MOVES.blueFlareAtk.shot, style: 'blueFire' };
 // Moves with their own staged animation (data/move-anims.js, move-sequence.js).
 class Sequence extends MoveAction {
-  start() { runSequence(this); }
+  start() { this.seqTick = true; runSequence(this); }
   tick(dt) {
     tickGather(this, dt);
     tickSpot(this, dt);
@@ -3520,22 +3574,15 @@ for (const [id, r] of Object.entries(MOVE_ANIMS)) {
   if (r.beam && m.beam) { m.beam = { ...m.beam, ...r.beam }; continue; }
   if (r.melee && m.melee) { m.melee = { ...m.melee, ...r.melee }; continue; }
   if (r.dash && m.dash) { m.dash = { ...m.dash, ...r.dash }; continue; }
+  // A Shot drawn as what it throws (data/move-anims.js KEEP_FLIGHT): it keeps its own Shot (timing, shots, flight and
+  // hits); only the drawing and the landing change.
+  if (r.shotLook && m.shot) { Object.assign(m, { look: r.shotLook, land: r.land }); continue; }
   // Anything else that isn't a whole new sequence or stream only adds flourishes to the move's own action.
   if (!r.seq && !r.stream) continue;
-  // A single orb given its own look (data/move-anims.js KEEP_FLIGHT) flies exactly as the orb did: its speed, hitbox,
-  // reach and homing (targeting.js). Only what is drawn changes.
-  const orbHit = KEEP_FLIGHT.has(id) && m.shot ? ORBS[m.shot.style] ?? {} : null;
-  if (orbHit) {
-    const o = orbHit;
-    TARGETING_TUNING[id] = { kind: o.homing ? 'homing' : 'straight', range: m.range ?? 260, hitbox: o.radius ?? 8, speed: o.speed ?? 300,
-      ...(o.homing ? { track: o.homing, trackTime: 1.2, maxTurn: 1.6 } : { track: 0 }), ...TARGETING_TUNING[id] };
-  }
   for (const k of ['shot', 'beam', 'shockwave', 'melee', 'dash', 'stream']) delete m[k];
   if (r.seq) {
     const self = r.seq.aim === 'self', reach = self ? Math.max(...r.seq.steps.map(s => s.hit?.r ?? 0)) : 300;
     Object.assign(m, { Action: Sequence, seq: r.seq, range: reach, minRange: self ? 0 : 30, ai: self ? 'area' : 'ranged', power: m.dex?.power ?? m.power });
-    // ...and hits as it did (the orb's knockback, stagger and hit-stop).
-    if (orbHit) m.seq = { ...m.seq, steps: m.seq.steps.map(s => (s.hit ? { ...s, hit: { ...s.hit, knockback: orbHit.knockback ?? 120, stagger: 0.3, hitstop: 0.03 } } : s)) };
   } else if (r.stream) {
     // A stream lands many small hits: its power is spread over about six of them.
     const colors = r.stream.colors;

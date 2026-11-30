@@ -1,6 +1,7 @@
 import { AnimatedSprite, dirFromVector } from './sprite.js';
 import { BOUNDS } from './arena.js';
 import { Afterimage, FloatText } from './effects.js';
+import { drawIcon } from './move-fx.js';
 import { abilityOf } from './data/abilities.js';
 import { itemOf } from './data/items.js';
 import { TYPE_COLORS } from './data/types.js';
@@ -534,14 +535,13 @@ export class Pokemon {
     ctx.globalAlpha = 1;
   }
 
+  // The same outlined pixel z as the sleep moves' Zzz (move-fx.js), drifting up beside the head.
   drawSleep(ctx) {
     const t = performance.now() / 1000;
-    ctx.font = '700 7px "Pixelify Sans"';
-    ctx.fillStyle = '#d8ccff';
     for (let i = 0; i < 3; i++) {
       const k = (t * 0.8 + i / 3) % 1;
       ctx.globalAlpha = 1 - k;
-      ctx.fillText('z', this.x + 6 + k * 8, this.y - this.headZ - 4 - k * 14);
+      drawIcon(ctx, 'z', Math.round(this.x + 8 + k * 8), Math.round(this.y - this.headZ - 6 - k * 14));
     }
     ctx.globalAlpha = 1;
   }

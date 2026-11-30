@@ -731,7 +731,7 @@ const funnel = (dark, main, light, o = {}) => ({ colors: [dark, main, light], ..
 const FUNNEL = {
   wind: funnel('#2a4a6a', '#cfeaff', W, { bits: W, r0: 14, r: 36, height: 96, bands: 7 }),
   coldWind: funnel('#1f4a4a', '#9fe8c8', W, { bits: '#e8fff6', r0: 14, r: 40, height: 96, bands: 7 }),
-  fire: funnel('#5a1a08', '#ff7a2a', '#ffe08a', { bits: '#fff0a0', r0: 12, r: 28, height: 70 }),
+  fire: funnel('#5a1a08', '#ff7a2a', '#ffe08a', { bits: '#fff0a0', r0: 18, r: 26, height: 50 }),
   magma: funnel('#4a1206', '#ff5a1a', '#ffd060', { bits: '#ffe08a', r0: 14, r: 34, height: 86, bands: 7 }),
   sand: funnel('#4a3418', '#d8b070', '#fff0c8', { bits: '#8a6630', r0: 12, r: 28, height: 64 }),
   leaf: funnel('#1f5a22', '#6cc644', '#d8ffb0', { bits: '#b8f070', r0: 12, r: 30, height: 80 }),
@@ -751,55 +751,60 @@ toFunnel('hurricane', FUNNEL.wind);
 toFunnel('bleakwindStorm', FUNNEL.coldWind);
 toFunnel('whirlpool', FUNNEL.water);
 toFunnel('magmaStorm', FUNNEL.magma);
-// A projectile that lands and then plays `land` steps on the foe (the hit is the projectile's).
-const thrown = (style, rgb, land, o = {}) => {
-  const c = o.charge ?? 0.2, d = o.dur ?? 0.3, n = o.n ?? 1, gap = o.gap ?? 0.06, steps = [{ at: 0, anim: 'Charge', ...(o.gather && { gather: { colors: o.gather, until: c, radius: 28 } }) }];
-  for (let i = 0; i < n; i++) {
-    const at = c + i * gap;
-    steps.push({ at, ...(i === 0 && { anim: o.anim ?? 'Shoot' }), ...(o.sound && i === 0 && { sound: o.sound }), missile: { style, dur: d, rgb, scale: o.scale ?? 1.2 } });
-    steps.push({ at: at + d, ...(i === n - 1 ? land : {}), hit: { r: 26, knockback: i === n - 1 ? o.kb ?? 120 : 40, stagger: 0.3, ...(o.part && { part: 1 / n }) } });
-  }
-  return { seq: { aim: 'target', end: c + (n - 1) * gap + d + 0.3, steps } };
-};
+// A projectile drawn as what is thrown. The move stays its own Shot (moves.js), so when it fires, how long the user is
+// busy, how many shots fly, their speed, hitbox, homing and hits are all exactly as before: only the drawing changes.
+// `land` plays where each shot lands (steps aimed at the foe only when it hit); `gather` glows on the user as it winds up.
+const thrown = (style, rgb, land, o = {}) => ({
+  shotLook: { style, rgb, scale: o.scale ?? 1.2, ...o.look },
+  land: Object.keys(land).length ? [{ at: 0, ...land }] : [],
+  ...(o.gather && { windup: [{ at: 0, gather: { colors: o.gather, until: 0.16, radius: 28 } }] }),
+});
 const NOTE = [240, 236, 200];
-// The moves below that were single orbs: they keep that orb's flight (moves.js).
+// (The shot count, spread and split of power are the move's own: `n` only documents it.)
+const shots = (style, rgb, n, land, o = {}) => thrown(style, rgb, land, { scale: o.scale ?? 1.1, gather: o.gather, look: o.look });
+// A breath blown at the foe as the shots leave the mouth.
+const withBreath = (r, breath, at = 0.05) => ({ ...r, windup: [...(r.windup ?? []), { at, breath }] });
+// The moves below are Shots drawn as what they throw (moves.js `look`).
 export const KEEP_FLIGHT = new Set(['fireSpin', 'sandTomb', 'leafTornado', 'inferno', 'boneRush', 'bonemerang', 'payDay', 'octazooka', 'barbBarrage', 'orderUp',
   'attackOrder', 'present', 'round', 'snore', 'echoedVoice', 'uproar', 'absorb', 'megaDrain', 'dreamEater', 'petalDance', 'hyperspaceHole', 'smog',
   'naturesMadness', 'blastBurnAtk', 'frenzyPlantAtk', 'drumBeating', 'ruination', 'risingVoltage', 'nightShade', 'wringOut', 'feint', 'fusionBolt',
   'fusionFlare', 'firePledge', 'grassPledge', 'waterPledge', 'blueFlareAtk', 'ragingFury', 'lastRespects', 'infestation', 'syrupBomb', 'venoshock', 'belch',
   'spitUp', 'rockWrecker', 'chillingWater', 'silverWind', 'twineedle', 'beatUp', 'dragonBreath', 'dragonDarts', 'fairyWind', 'gust', 'ominousWind',
   'frostBreath', 'acidSpray', 'poisonSting', 'rockThrow', 'smackDown', 'magnetBomb', 'waterShuriken']);
+const BLAZE = ['#5a1a08', '#ff7a2a', '#ffe08a'];
 Object.assign(MOVE_ANIMS, {
   // Trapping moves: the shot lands and its element spirals round the foe.
-  fireSpin: thrown('flame', [255, 130, 50], { vortex: { life: 0.8, ...FUNNEL.fire }, fx: 'flames', n: 10, mark: 'scorch', markSize: 18 }, { gather: [W, '#ffb070', '#ff5a2a'] }),
-  sandTomb: thrown('bomb', [216, 176, 112], { vortex: { life: 0.8, ...FUNNEL.sand }, fx: 'dust', n: 12, mark: 'fracture', markSize: 18 }, { anim: 'Attack' }),
-  leafTornado: thrown('seed', [140, 210, 90], { vortex: { life: 0.8, ...FUNNEL.leaf }, fx: 'leaves', n: 14 }, { gather: [W, '#c8ff8a', '#3f9a3a'] }),
-  inferno: thrown('flame', [255, 110, 40], { vortex: { life: 0.9, ...FUNNEL.fire, r: 32, height: 95 }, fx: 'flames', n: 22, mark: 'scorch', markSize: 26 }, { scale: 2, charge: 0.3, gather: [W, '#ffb070', '#ff5a2a'], kb: 210 }),
+  // Fire Spin: a ring of fire whirls round the foe, trapping it.
+  fireSpin: thrown('flame', [255, 130, 50], { vortex: { life: 0.8, ...FUNNEL.fire }, blaze: { on: 'target', life: 0.7, r: 20, h: 30, n: 8, colors: BLAZE }, mark: 'scorch', markSize: 18 }, { gather: [W, '#ffb070', '#ff5a2a'] }),
+  sandTomb: thrown('sandClump', [216, 176, 112], { vortex: { life: 0.8, ...FUNNEL.sand }, fx: 'dust', n: 12, mark: 'fracture', markSize: 18 }, { scale: 1.2 }),
+  leafTornado: thrown('leafSpiral', [108, 198, 68], { vortex: { life: 0.8, ...FUNNEL.leaf }, fx: 'leaves', n: 14 }, { scale: 1, gather: [W, '#c8ff8a', '#3f9a3a'] }),
+  // Inferno: an intense fire that engulfs the foe — flames lick up all round it (no funnel).
+  inferno: thrown('fireball', [255, 110, 40], { blaze: { on: 'target', life: 0.55, r: 20, h: 46, n: 8, colors: BLAZE }, fx: 'flames', n: 18, mark: 'scorch', markSize: 26 }, { scale: 1.3, gather: [W, '#ffb070', '#ff5a2a'] }),
   // Things that are thrown.
-  boneRush: thrown('bone', [243, 236, 217], { fx: 'dust', n: 8 }, { anim: 'Attack', n: 5, gap: 0.07, dur: 0.26, scale: 1 }),
-  bonemerang: thrown('bone', [243, 236, 217], { fx: 'dust', n: 10 }, { anim: 'Attack', n: 2, gap: 0.16, dur: 0.3, scale: 1.1 }),
-  payDay: thrown('coin', [242, 194, 28], { fx: 'glitter', n: 10 }, { anim: 'Attack', scale: 1.3 }),
+  boneRush: thrown('bone', [243, 236, 217], { fx: 'dust', n: 6 }, { scale: 1 }),
+  bonemerang: thrown('bone', [243, 236, 217], { fx: 'dust', n: 8 }, { scale: 1.1, look: { arc: 18 } }),
+  payDay: thrown('coin', [242, 194, 28], { fx: 'glitter', n: 8, burst: { colors: ['#fff6b0', '#f2c21c', '#6a4a08'], n: 10, up: 90 } }, { scale: 1.3 }),
   octazooka: thrown('ink', [18, 14, 28], { burst: { colors: ['#3a3156', '#120e1c', '#120e1c'], n: 14, up: 60 }, mark: 'energy', markRgb: [30, 24, 46], markSize: 18 }, { scale: 1.3 }),
-  barbBarrage: thrown('barb', [176, 96, 208], { fx: 'sludge', n: 10 }, { anim: 'Attack', scale: 1.3 }),
-  orderUp: thrown('tatsugiri', [255, 138, 58], { fx: 'splash', rings: { colors: [W, '#ffb070'], r: 30 } }, { anim: 'Attack', scale: 1.3 }),
-  attackOrder: thrown('combee', [246, 194, 28], { fx: 'leaves', n: 8, rings: { colors: [W, '#f6c21c'], r: 30 } }, { scale: 1.3, dur: 0.34 }),
-  present: thrown('gift', [232, 72, 58], { burst: { colors: [W, '#ffe066', '#e8483a'], n: 16, up: 120 } }, { anim: 'Attack', scale: 1.2 }),
-  // Sound moves: music notes.
-  round: thrown('note', [255, 200, 230], { rings: { colors: [W, '#ffc8e4'], r: 32 } }, { scale: 1.3, sound: 'pulse' }),
-  snore: thrown('note', [200, 190, 255], { rings: { colors: [W, '#c8b0ff'], r: 30 } }, { scale: 1.2 }),
-  echoedVoice: thrown('note', NOTE, { rings: { colors: [W, '#f0f0d8'], r: 32 } }, { scale: 1.3, sound: 'pulse' }),
-  uproar: thrown('note', NOTE, { rings: { colors: [W, '#f0f0d8', '#a8a878'], r: 40 } }, { scale: 1.5, sound: 'roar' }),
-  // Draining moves: the energy comes back to the user.
-  absorb: thrown('seed', [140, 210, 90], { fx: 'leaves', n: 6, siphon: { n: 10 } }, { scale: 0.9 }),
-  megaDrain: thrown('seed', [140, 210, 90], { fx: 'leaves', n: 8, siphon: { n: 14 } }),
-  dreamEater: thrown('orb', [200, 140, 255], { rings: { colors: [W, '#d8b0ff'], r: 30 }, siphon: { n: 14, colors: [W, '#e8d0ff', '#a070e0'] } }, { gather: [W, '#d8b0ff', '#8a50c8'] }),
-  // Petals, a portal, gas, fairy light.
-  smog: thrown('bomb', [150, 120, 170], { burst: { colors: ['#d8d0e0', '#a088b8', '#5a4a6a'], n: 26, up: 50 }, fx: 'sludge', n: 8 }),
-  naturesMadness: thrown('orb', [255, 170, 220], { dome: { r: 32, rgb: [255, 170, 220], life: 0.5 }, fx: 'glitter', n: 16 }, { gather: [W, '#ffe0f0', '#f080b0'] }),
+  orderUp: thrown('tatsugiri', [255, 138, 58], { fx: 'splash', rings: { colors: [W, '#ffb070'], r: 30 } }, { scale: 1.3 }),
+  attackOrder: thrown('combee', [246, 194, 28], { swarm: { n: 10, color: '#5a3a10', wing: '#ffffff', life: 0.6 }, rings: { colors: [W, '#f6c21c'], r: 30 } }, { scale: 1.3 }),
+  present: thrown('gift', [232, 72, 58], { burst: { colors: [W, '#ffe066', '#e8483a'], n: 16, up: 120 } }, { scale: 1.2 }),
+  // Sound moves: Round sings a note; Echoed Voice's note echoes; Uproar is a shout of noise; Snore a sleepy Zzz wave.
+  round: thrown('note', [255, 200, 230], { rings: { colors: [W, '#ffc8e4'], r: 32 } }, { scale: 1.3 }),
+  snore: thrown('snoreWave', [216, 204, 255], { rings: { colors: [W, '#d8ccff'], r: 30 } }, { scale: 1.3 }),
+  echoedVoice: thrown('noteEcho', NOTE, { rings: { colors: [W, '#f0f0d8'], r: 32 } }, { scale: 1.2 }),
+  uproar: thrown('shout', NOTE, { rings: { colors: [W, '#f0f0d8', '#a8a878'], r: 40 } }, { scale: 1.3 }),
+  // Draining moves: a mote of energy goes out, and the drain back into the user is the point.
+  absorb: thrown('mote', [150, 230, 100], { siphon: { n: 16 } }, { scale: 1 }),
+  megaDrain: thrown('mote', [150, 230, 100], { siphon: { n: 24 } }, { scale: 1.3 }),
+  dreamEater: thrown('dreamBubble', [220, 190, 255], { siphon: { n: 18, colors: [W, '#e8d0ff', '#a070e0'] } }, { scale: 1.2, gather: [W, '#d8b0ff', '#8a50c8'] }),
+  // Smog: soft puffs of gas and a lingering cloud.
+  smog: thrown('puffs', [150, 130, 170], { burst: { colors: ['#d8d0e0', '#a088b8', '#5a4a6a'], n: 22, up: 30 }, fx: 'gas', n: 8 }, { scale: 1.1 }),
   // Big moves that hit with a single projectile: what it does when it lands.
-  blastBurnAtk: thrown('flame', [255, 120, 40], { burst: { colors: [W, '#ffd070', '#ff5a2a', '#b8461c'], n: 34, up: 160 }, rings: { colors: [W, '#ffb070', '#ff5a2a'], r: 50 }, fx: 'flames', n: 24, mark: 'scorch', markSize: 30, sound: 'explosion' }, { scale: 2.2, charge: 0.35, gather: [W, '#ffb070', '#ff5a2a'], kb: 210 }),
-  frenzyPlantAtk: thrown('seed', [100, 190, 70], { spikes: { n: 7, style: 'vine', spread: 26 }, fx: 'leaves', n: 16, mark: 'leaves' }, { scale: 1.6, charge: 0.3, gather: [W, '#c8ff8a', '#3f9a3a'], kb: 200 }),
-  drumBeating: thrown('seed', [100, 190, 70], { spikes: { n: 4, style: 'vine', spread: 18 }, fx: 'leaves', n: 10 }, { anim: 'Attack', scale: 1.2 }),
+  blastBurnAtk: thrown('fireball', [255, 120, 40], { burst: { colors: [W, '#ffd070', '#ff5a2a', '#b8461c'], n: 34, up: 160 }, rings: { colors: [W, '#ffb070', '#ff5a2a'], r: 50 }, fx: 'flames', n: 24, mark: 'scorch', markSize: 30, sound: 'explosion' }, { scale: 2, gather: [W, '#ffb070', '#ff5a2a'] }),
+  // Frenzy Plant, Drum Beating: roots plough along the ground to the foe, vines springing up behind them, and burst up under it.
+  frenzyPlantAtk: thrown('root', [100, 190, 70], { spikes: { n: 8, style: 'vine', spread: 26 }, fx: 'leaves', n: 18, mark: 'leaves', markSize: 28 }, { scale: 1.6, gather: [W, '#c8ff8a', '#3f9a3a'], look: { ground: true, wake: 'vine' } }),
+  drumBeating: { ...thrown('root', [100, 190, 70], { spikes: { n: 5, style: 'vine', spread: 18 }, fx: 'leaves', n: 10, mark: 'leaves', markSize: 20 }, { scale: 1.2, look: { ground: true, wake: 'vine' } }),
+    windup: [{ at: 0, rings: { colors: [W, '#c89a58'], r: 30 }, where: 'user', sound: 'quake' }, { at: 0.12, rings: { colors: [W, '#c89a58'], r: 40 }, where: 'user' }] },
 });
 // Strikes whose light column didn't fit: the same timing and hit, the move's own look.
 const unPillar = (id, add) => look(id, { seq: { ...MOVE_ANIMS[id].seq, steps: MOVE_ANIMS[id].seq.steps.map(s => {
@@ -814,20 +819,26 @@ unPillar('makeItRain', { fx: 'glitter', n: 16 });
 look('makeItRain', { seq: { ...MOVE_ANIMS.makeItRain.seq, steps: [...MOVE_ANIMS.makeItRain.seq.steps, { at: 0.12, toss: { n: 7, style: 'coin', rgb: [242, 194, 28], scale: 1.1, spread: 28, dur: 0.34 } }] } });
 look('scorchingSands', { seq: { ...MOVE_ANIMS.scorchingSands.seq, steps: [...MOVE_ANIMS.scorchingSands.seq.steps, { at: 0.2, toss: { n: 4, style: 'bomb', rgb: [232, 176, 96], scale: 0.8, spread: 16, dur: 0.3 } }] } });
 // Storms that blow round the user (the same area hit): a funnel spins up as the wave builds.
-const ownStorm = (id, vortex) => look(id, { windup: [...(MOVE_ANIMS[id]?.windup ?? []), { at: 0.02, vortex: { life: 0.6, r: 56, height: 36, bands: 5, ...vortex }, where: 'user' }] });
+// Two tall, narrow twisters spin up either side of the user and drift outward with the wave, so the user stays in view.
+const ownStorm = (id, vortex) => look(id, { windup: [...(MOVE_ANIMS[id]?.windup ?? []), ...[-1, 1].map(s => ({ at: 0.02, vortex: { life: 0.6, r0: 5, r: 16, height: 84, ...vortex, offset: [s * 30, 2], drift: [s * 70, 0] }, where: 'user' }))] });
 ownStorm('twister', funnel('#2a1a6a', '#8a6aff', '#e8e0ff', { bits: '#c8ff8a' }));
 ownStorm('wildboltStorm', funnel('#3a2a8a', '#fff27a', W, { bits: W }));
 ownStorm('sandsearStorm', funnel('#5a2a10', '#e0a050', '#fff0c8', { bits: '#ffb070' }));
 ownStorm('springtideStorm', funnel('#7a2a6a', '#ffb0d0', W, { bits: W }));
 // Contact moves that roll, charge or crush: the same action with the look of the move.
-const rollIn = (type, colors, o = {}) => ({ ...strike(colors, { anim: o.anim ?? 'Rotate', ...o.melee }), windup: windup(type, { until: o.until ?? 0.2, r: o.r ?? 22, after: true }) });
+// Afterimages trail it once it is moving (not on the spot before it sets off).
+const rollIn = (type, colors, o = {}) => ({ ...strike(colors, { ...(o.anim && { anim: o.anim }), ...o.melee }), windup: [...windup(type, { until: o.until ?? 0.2, r: o.r ?? 22 }), { at: (o.until ?? 0.2) * 0.6, afterimage: { n: 3, color: EL[type].colors[1] } }] });
+const addWind = (r, steps) => ({ ...r, windup: [...(r.windup ?? []), ...steps] });
 Object.assign(MOVE_ANIMS, {
   flameWheel: { ...rollIn('fire', ['#ff7a2a', '#fff0a0']), impact: impact('fire', { burst: 12 }) },
   rollout: { ...rollIn('rock', ['#e8dcc0', '#ffffff']), impact: impact('rock', { burst: 8 }) },
   steelRoller: { ...rollIn('steel', ['#c8d0e0', '#ffffff']), impact: impact('steel', { burst: 8 }) },
-  takeDown: { ...rollIn('normal', ['#ffffff', '#f0f0d8'], { anim: 'Attack', until: 0.14 }), impact: impact('normal', { burst: 8 }) },
-  gigaImpactAtk: { ...rollIn('normal', ['#ffffff', '#c8b0ff'], { anim: 'Attack', until: 0.28, r: 26 }), impact: impact('normal', { big: true, burst: 18, glow: true }).map(({ shake, punch, ...s }) => s) },
-  spark: { ...rollIn('electric', ['#fff27a', '#ffffff'], { anim: 'Attack', until: 0.16 }), impact: impact('electric', { burst: 12 }) },
+  // Take Down: dust kicked up as it charges, and a puff of recoil on the user after the blow.
+  takeDown: { ...addWind(rollIn('normal', ['#ffffff', '#f0f0d8'], { anim: 'Attack', until: 0.14 }), [{ at: 0.02, fx: 'dust', n: 8, where: 'user' }]), impact: [...impact('normal', { burst: 8 }), { at: 0.06, fx: 'dust', n: 6, where: 'user' }] },
+  // Giga Impact: a purple-white aura round the user through the charge.
+  gigaImpactAtk: { ...addWind(rollIn('normal', ['#ffffff', '#c8b0ff'], { anim: 'Attack', until: 0.28, r: 26 }), [{ at: 0, orbit: { colors: [W, '#c8b0ff', '#6a3ab8'], until: 0.36, r: 26 } }]), impact: impact('normal', { big: true, burst: 18, glow: true }).map(({ shake, punch, ...s }) => s) },
+  // Spark: electricity crackling round the user as it charges in.
+  spark: { ...addWind(rollIn('electric', ['#fff27a', '#ffffff'], { anim: 'Attack', until: 0.16 }), [{ at: 0, orbit: { colors: [W, '#fff27a', '#e0b000'], until: 0.22, r: 20 } }, { at: 0.08, fx: 'sparks', n: 8, where: 'user' }]), impact: impact('electric', { burst: 12 }) },
   vCreateAtk: { ...rollIn('fire', ['#ff5a2a', '#fff0a0'], { anim: 'Attack', until: 0.26, r: 26 }), impact: [...impact('fire', { burst: 20, slash: 2 })] },
   flyingPress: { ...rollIn('flying', ['#ffffff', '#cfeaff'], { anim: 'Attack', until: 0.2 }), impact: [...impact('fighting', { burst: 12 }), { at: 0.03, fx: 'wind', n: 16 }] },
 });
@@ -838,15 +849,15 @@ look('crushGrip', { impact: [{ at: 0, rings: { colors: ['#a8a878', W], r: 34 } }
 // ── Regular-move audit, part 2 (29 Nov 2026): every regular move checked against its official description ──
 const PINK = [W, '#ffd0e8', '#ff8ac0'], SNOW = [W, '#e8f6ff', '#9be6ff'];
 Object.assign(MOVE_ANIMS, {
-  // Blizzard: "blasting targets with a howling blizzard". A howling gale of driving snow blows from the user across the
-  // foe, wind whipping through it; the ground frosts over, ice crystals form and the storm slams in.
-  blizzardAtk: { seq: { aim: 'target', end: 1.25, steps: [
+  // Blizzard: "blasting targets with a howling blizzard". A storm of driving snow blows from a broad front before the
+  // user across the foe, wind whipping through it; in the last moments the storm swirls round the foe, then slams in
+  // and the ground frosts over. Same timing and hit as before (1.1 s, the blow at 0.85).
+  blizzardAtk: { seq: { aim: 'target', end: 1.1, steps: [
     { at: 0, anim: 'Charge', gather: { colors: SNOW, until: 0.28, radius: 36, rate: 70 } },
-    { at: 0.1, telegraph: { r: 42, color: '#c8f2ff', life: 0.75 } },
-    { at: 0.24, anim: 'Shoot', gale: { life: 0.95, spread: 0.6, rate: 260 }, sound: 'wind' },
+    { at: 0.2, telegraph: { r: 40, color: '#c8f2ff', life: 0.65 } },
+    { at: 0.24, anim: 'Shoot', gale: { life: 0.8, spread: 1, rate: 240, band: 40, swirlAt: 0.2 }, sound: 'wind' },
     { at: 0.5, mark: 'frost', markSize: 24 },
-    { at: 0.85, burst: { colors: SNOW, n: 30, up: 80 }, rings: { colors: [W, '#c8f2ff', '#7ab8e8'], r: 50 }, mark: 'frost', markSize: 38, sound: 'ice' },
-    { at: 0.88, spikes: { n: 5, style: 'ice', spread: 26, life: 0.8 } },
+    { at: 0.85, burst: { colors: [W, '#e8f6ff', '#4a7ab0'], n: 26, up: 80 }, mark: 'frost', markSize: 38, sound: 'ice' },
     { at: 0.85, hit: { r: 42, knockback: 190 } },
   ] } },
 });
@@ -856,79 +867,73 @@ Object.assign(MOVE_ANIMS, {
 // changes is what is drawn, to match the move's official description. ──
 const VIO = [W, '#d8b0ff', '#6a2aa8'], GOLD = [W, '#fff0a0', '#e8b030'];
 const icon = (kind, o = {}) => ({ icons: { kind, ...o } });
-// A single projectile (moves.js KEEP_FLIGHT keeps its flight) with its own launch and landing.
+// A single projectile drawn as what is thrown, with its own landing.
 Object.assign(MOVE_ANIMS, {
-  petalDance: thrown('petalWaves', [255, 150, 200], { burst: { colors: PINK, n: 30, up: 110 }, rings: { colors: PINK, r: 40 }, mark: 'leaves', markSize: 24 },
-    { anim: 'Rotate', scale: 1.5, charge: 0.3, gather: PINK, sound: 'wind' }),
-  hyperspaceHole: { seq: { aim: 'target', end: 0.9, steps: [
-    { at: 0, anim: 'Charge', portal: { at: 'user', r: 20, life: 0.5 } },
-    { at: 0.25, anim: 'Shoot', missile: { style: 'hoopa', dur: 0.3, rgb: [200, 120, 255], scale: 1.4 } },
-    { at: 0.55, portal: { at: 'beside', r: 24, life: 0.55 }, emerge: { life: 0.4, color: '#d8a0ff' }, slash: { colors: ['#c890ff', W], n: 2, radius: 22 }, burst: { colors: VIO, n: 22, up: 90 }, mark: 'energy', markRgb: [150, 80, 220], markSize: 20, sound: 'pulse' },
-    { at: 0.55, hit: { r: 26, knockback: 120 } },
-  ] } },
-  ruination: thrown('shadow', [140, 30, 50], { vortex: { life: 0.8, ...funnel('#1a0408', '#a01a2a', '#ff7a5a', { bits: '#ffb070', r0: 12, r: 30, height: 80 }) }, mark: 'fracture', markSize: 30, burst: { colors: ['#ffb070', '#a01a2a', '#1a0408'], n: 26, up: 120 } }, { scale: 1.6, charge: 0.3, gather: ['#ff7a5a', '#a01a2a', '#1a0408'] }),
-  naturesMadness: thrown('orb', [255, 170, 220], { spikes: { n: 6, style: 'vine', spread: 22 }, pillar: { rgb: [255, 190, 230], height: 150, life: 0.5 }, burst: { colors: [W, '#ffd0e8', '#62b947'], n: 26, up: 120 }, fx: 'glitter', n: 14 }, { gather: [W, '#ffe0f0', '#62b947'] }),
+  // Petal Dance: three waves of petals swirl along the real shot's path and scatter over the foe.
+  petalDance: thrown('petalCore', [255, 150, 200], { burst: { colors: PINK, n: 20, up: 90 }, mark: 'leaves', markSize: 22 }, { scale: 1.2, look: { petals: true } }),
+  // Hyperspace Hole: a ring opens beside Hoopa's hand and a small ring flies; just before it arrives a ring opens at the
+  // foe, Hoopa's fist punches out of it and the ring snaps shut.
+  hyperspaceHole: { ...thrown('hoopa', [190, 130, 255], { burst: { colors: VIO, n: 18, up: 80 }, mark: 'energy', markRgb: [150, 80, 220], markSize: 18 }, { scale: 1.2,
+    look: { near: { lead: 0.18, steps: [{ at: 0, fist: { life: 0.36, punch: 0.15 }, sound: 'pulse' }] } } }), windup: [{ at: 0, portal: { r: 12, life: 0.5 } }] },
+  // Ruination: a dark-red orb with a black core; the ground cracks under the foe and a ruin sigil burns there.
+  ruination: thrown('ruinOrb', [160, 26, 42], { mark: 'fracture', markSize: 30, rings: { colors: ['#ff7a5a', '#a01a2a', '#1a0408'], r: 44 }, lines: { pts: [[-14, -8, 14, -8], [14, -8, 0, 14], [0, 14, -14, -8]], colors: ['#1a0408', '#a01a2a', '#ff7a5a'], width: 5 }, burst: { colors: ['#ffb070', '#a01a2a', '#1a0408'], n: 20, up: 100 } }, { scale: 1.4, gather: ['#ff7a5a', '#a01a2a', '#1a0408'] }),
+  // Nature's Madness: a pink and green aura rising from the ground round the foe.
+  naturesMadness: thrown('mote', [255, 170, 220], { blaze: { on: 'target', life: 0.6, r: 20, h: 40, n: 7, colors: ['#3a5a20', '#ff9ad0', '#d8ffb0'] }, fx: 'glitter', n: 14 }, { scale: 1.6, gather: [W, '#ffe0f0', '#62b947'] }),
   risingVoltage: thrown('bolt', [255, 235, 90], { riseBolt: { n: 3, h: 120, width: 3 }, fx: 'sparks', n: 18, mark: 'burn', markSize: 18 }, { scale: 1.2 }),
-  nightShade: thrown('shadow', [90, 40, 130], { dome: { r: 34, rgb: [60, 20, 90], life: 0.6 }, icons: { kind: 'eye', n: 2, spread: 16, color: '#ff3a5a', life: 0.8, rise: 10, scale: 1.3 }, fx: 'wisps', n: 14 }, { gather: VIO }),
-  poltergeist: thrown('rock', [150, 110, 200], { icons: { kind: 'ghost', n: 2, spread: 20, life: 0.7 }, fx: 'wisps', n: 12, burst: { colors: VIO, n: 16, up: 80 } }, { anim: 'Charge', scale: 1.6, charge: 0.4, dur: 0.28, gather: VIO }),
-  wringOut: thrown('orb', [240, 236, 200], { coil: { colors: ['#5a4a2a', '#e8dca8', W], n: 3, life: 0.8 }, fx: 'dust', n: 10 }),
-  feint: thrown('crystal', [255, 255, 255], { slash: { colors: [W, '#f0f0d8'], n: 1, radius: 20 }, fx: 'dust', n: 6 }, { charge: 0.06, dur: 0.18, scale: 1.2 }),
-  fusionBolt: thrown('bolt', [255, 235, 90], { lightning: { n: 2, width: 6, branches: 6 }, fx: 'sparks', n: 24, mark: 'burn', markSize: 24 }, { scale: 2, charge: 0.3, gather: [W, '#fff27a', '#3a3a8a'] }),
-  fusionFlare: thrown('flame', [255, 120, 40], { pillar: { rgb: [255, 140, 50], height: 220, life: 0.5 }, fx: 'flames', n: 28, mark: 'scorch', markSize: 32, burst: { colors: [W, '#ffd070', '#ff5a2a'], n: 26, up: 160 } }, { scale: 2.4, charge: 0.3, gather: [W, '#ffb070', '#ff5a2a'] }),
-  firePledge: thrown('flame', [255, 130, 50], { pillar: { rgb: [255, 120, 40], height: 160, life: 0.5 }, fx: 'flames', n: 18, mark: 'scorch', markSize: 22 }, { scale: 1.3 }),
-  grassPledge: thrown('seed', [120, 200, 80], { pillar: { rgb: [120, 210, 80], height: 160, life: 0.5 }, spikes: { n: 5, style: 'vine', spread: 14 }, fx: 'leaves', n: 16 }, { scale: 1.3 }),
-  waterPledge: thrown('drop', [90, 160, 255], { pillar: { rgb: [90, 170, 255], height: 160, life: 0.5 }, fx: 'splash', mark: 'wet', markSize: 22 }, { scale: 1.6 }),
-  blueFlareAtk: thrown('flame', [90, 150, 255], { vortex: { life: 0.9, ...funnel('#0a1a4a', '#3a8aff', '#d8f0ff', { bits: '#ffffff', r0: 12, r: 32, height: 90 }) }, burst: { colors: [W, '#9fd8ff', '#3a6aff'], n: 26, up: 130 }, mark: 'scorch', markSize: 28 }, { scale: 2.2, charge: 0.3, gather: [W, '#9fd8ff', '#3a6aff'] }),
-  ragingFury: thrown('flame', [255, 110, 40], { fx: 'flames', n: 24, mark: 'scorch', markSize: 26, burst: { colors: [W, '#ffb070', '#ff5a2a'], n: 20, up: 120 } }, { anim: 'Rotate', scale: 2, charge: 0.35, gather: [W, '#ffb070', '#ff5a2a'] }),
-  lastRespects: thrown('spiritFlame', [170, 220, 255], { fx: 'wisps', n: 14, icons: { kind: 'ghost', n: 3, spread: 26, color: '#d8f0ff', life: 0.7 } }, { scale: 1.6, gather: [W, '#d8f0ff', '#6a8ab8'] }),
-  infestation: thrown('combee', [170, 220, 70], { vortex: { life: 0.9, ...funnel('#2a3a10', '#a8d848', '#f0ffd0', { bits: '#3a2a10', r0: 10, r: 26, height: 40, spin: 14 }) }, fx: 'leaves', n: 8 }, { scale: 1 }),
-  syrupBomb: thrown('syrup', [216, 138, 32], { burst: { colors: ['#ffe0a0', '#d88a20', '#7a4410'], n: 24, up: 90 }, mark: 'energy', markRgb: [216, 138, 32], markSize: 24, icons: { kind: 'tear', n: 3, spread: 20, color: '#d88a20', life: 0.8, rise: -10 } }, { anim: 'Attack', scale: 1.4 }),
-  appleAcid: thrown('apple', [216, 64, 44], { burst: { colors: [W, '#c8ff8a', '#62b947'], n: 22, up: 70 }, fx: 'sludge', n: 10, mark: 'energy', markRgb: [170, 230, 90], markSize: 22 }, { scale: 1.2, gather: [W, '#c8ff8a', '#62b947'] }),
-  matchaGotcha: thrown('drop', [120, 200, 90], { fx: 'splash', burst: { colors: [W, '#c8ff8a', '#4a8a2a'], n: 24, up: 90 }, mark: 'energy', markRgb: [120, 200, 90], markSize: 22, siphon: { n: 12 } }, { scale: 1.3, gather: [W, '#c8ff8a', '#4a8a2a'] }),
-  chillingWater: thrown('drop', [180, 230, 255], { fx: 'splash', burst: { colors: [W, '#d8f6ff', '#9be6ff'], n: 18, up: 60 }, mark: 'frost', markSize: 18 }, { scale: 1.5 }),
-  venoshock: thrown('drop', [180, 70, 200], { burst: { colors: ['#f0c0ff', '#a040a0', '#4a1a4a'], n: 24, up: 70 }, fx: 'sludge', n: 14, mark: 'energy', markRgb: [160, 60, 170], markSize: 24 }, { scale: 1.6 }),
-  belch: thrown('bomb', [150, 140, 90], { burst: { colors: ['#e0d8a0', '#a09858', '#5a5430'], n: 30, up: 40 }, fx: 'sludge', n: 8 }, { scale: 1.6, anim: 'Shoot' }),
-  spitUp: thrown('bomb', [240, 200, 220], { burst: { colors: [W, '#ffe0f0', '#c8a0b8'], n: 20, up: 80 }, rings: { colors: [W, '#ffe0f0'], r: 34 } }, { scale: 1.6 }),
-  rockWrecker: thrown('rock', [168, 150, 120], { fx: 'debris', n: 26, mark: 'fracture', markSize: 30, rings: { colors: [W, '#e8dcc0', '#a08a60'], r: 46 } }, { anim: 'Attack', scale: 3, charge: 0.35 }),
-  ivyCudgel: thrown('club', [138, 90, 42], { spikes: { n: 4, style: 'vine', spread: 16 }, fx: 'leaves', n: 14, rings: { colors: [W, '#62b947'], r: 34 } }, { anim: 'Attack', scale: 1.5, dur: 0.28 }),
-  spiritShackle: thrown('spiritArrow', [200, 170, 240], { spikes: { n: 3, style: 'dark', spread: 10 }, mark: 'energy', markRgb: [60, 30, 90], markSize: 22, fx: 'wisps', n: 10 }, { scale: 1.2, dur: 0.25 }),
-  drumBeating: { seq: { aim: 'target', end: 0.85, steps: [
-    { at: 0, anim: 'Attack', rings: { colors: [W, '#c89a58'], r: 30 }, where: 'user', sound: 'quake' }, { at: 0.12, rings: { colors: [W, '#c89a58'], r: 40 }, where: 'user' },
-    { at: 0.2, missile: { style: 'vine', dur: 0.3, rgb: [100, 190, 70], scale: 1.3 } },
-    { at: 0.5, spikes: { n: 5, style: 'vine', spread: 20 }, fx: 'leaves', n: 12, mark: 'leaves', markSize: 22 }, { at: 0.5, hit: { r: 26, knockback: 120 } },
-  ] } },
-  frenzyPlantAtk: { seq: { aim: 'target', end: 0.95, steps: [
-    { at: 0, anim: 'Charge', gather: { colors: [W, '#c8ff8a', '#3f9a3a'], until: 0.3, radius: 30 } },
-    { at: 0.3, anim: 'Attack', missile: { style: 'vine', dur: 0.3, rgb: [100, 190, 70], scale: 2 } },
-    { at: 0.6, spikes: { n: 8, style: 'vine', spread: 28 }, fx: 'leaves', n: 22, mark: 'leaves', markSize: 30, burst: { colors: [W, '#c8ff8a', '#3f9a3a'], n: 20, up: 140 } }, { at: 0.6, hit: { r: 26, knockback: 200 } },
-  ] } },
+  // Night Shade: a shadowy face looms over the foe for a moment.
+  nightShade: thrown('shadow', [90, 40, 130], { face: { life: 0.45, eye: '#ff3a5a' }, fx: 'wisps', n: 10 }, { gather: VIO }),
+  // Wring Out: two bands twisting round the foe as it is wrung (only when it hits).
+  wringOut: thrown('mote', [240, 236, 200], { coil: { colors: ['#5a4a2a', '#e8dca8', W], n: 2, life: 0.5, twist: true }, fx: 'dust', n: 8 }, { scale: 1.2 }),
+  // Feint: a quick feinting jab that breaks through a guard — a white streak and shards of shield.
+  feint: thrown('streak', [255, 255, 255], { slash: { colors: [W, '#f0f0d8'], n: 1, radius: 20 }, burst: { colors: [W, '#bfeaff', '#6a8ab8'], n: 12, up: 60 } }, { scale: 1 }),
+  fusionBolt: thrown('bolt', [255, 235, 90], { lightning: { n: 2, width: 6, branches: 6 }, fx: 'sparks', n: 24, mark: 'burn', markSize: 24 }, { scale: 2, gather: [W, '#fff27a', '#3a3a8a'] }),
+  // Fusion Flare, Fire Pledge: a column of flame tongues round the foe (not a light column).
+  fusionFlare: thrown('fireball', [255, 120, 40], { blaze: { on: 'target', life: 0.6, r: 22, h: 60, n: 9, colors: BLAZE }, fx: 'flames', n: 22, mark: 'scorch', markSize: 32 }, { scale: 1.8, gather: [W, '#ffb070', '#ff5a2a'] }),
+  firePledge: thrown('flame', [255, 130, 50], { blaze: { on: 'target', life: 0.5, r: 18, h: 48, n: 7, colors: BLAZE }, fx: 'flames', n: 14, mark: 'scorch', markSize: 22 }, { scale: 1.3 }),
+  grassPledge: thrown('seed', [120, 200, 80], { spikes: { n: 7, style: 'vine', spread: 18, life: 0.6 }, fx: 'leaves', n: 16, mark: 'leaves', markSize: 22 }, { scale: 1.3 }),
+  // Water Pledge: a geyser of water erupts under the foe.
+  waterPledge: thrown('drop', [90, 160, 255], { geyser: { h: 70, life: 0.55 }, fx: 'splash', mark: 'wet', markSize: 22 }, { scale: 1.6 }),
+  blueFlareAtk: thrown('fireball', [90, 150, 255], { vortex: { life: 0.9, ...funnel('#0a1a4a', '#3a8aff', '#d8f0ff', { bits: '#ffffff', r0: 12, r: 32, height: 90 }) }, burst: { colors: [W, '#9fd8ff', '#3a6aff'], n: 26, up: 130 }, mark: 'scorch', markSize: 28 }, { scale: 1.8, gather: [W, '#9fd8ff', '#3a6aff'] }),
+  // Raging Fury: flames burst round the user as it rampages, then the fire flies.
+  ragingFury: { ...thrown('fireball', [255, 110, 40], { fx: 'flames', n: 24, mark: 'scorch', markSize: 26, burst: { colors: [W, '#ffb070', '#ff5a2a'], n: 20, up: 120 } }, { scale: 1.6 }),
+    windup: [{ at: 0, fx: 'flames', n: 14, where: 'user' }, { at: 0.12, fx: 'flames', n: 12, where: 'user' }] },
+  lastRespects: thrown('spiritFlame', [170, 220, 255], { fx: 'wisps', n: 14, icons: { kind: 'ghost', n: 2, color: '#d8f0ff', life: 0.7 } }, { scale: 1.5, gather: [W, '#d8f0ff', '#6a8ab8'] }),
+  // Infestation: a cloud of bugs that swarms round the foe.
+  infestation: thrown('swarm', [170, 220, 70], { swarm: { n: 16, life: 0.9 } }, { scale: 1.3 }),
+  syrupBomb: thrown('syrup', [216, 138, 32], { burst: { colors: ['#ffe0a0', '#d88a20', '#7a4410'], n: 24, up: 90 }, mark: 'energy', markRgb: [216, 138, 32], markSize: 24, icons: { kind: 'tear', n: 2, color: '#d88a20', life: 0.8, rise: -8 } }, { scale: 1.4 }),
+  chillingWater: thrown('drop', [200, 240, 255], { fx: 'splash', burst: { colors: [W, '#d8f6ff', '#4a7ab0'], n: 16, up: 60 }, icons: { kind: 'sparkle', n: 2, color: '#d8f6ff', life: 0.5 }, mark: 'frost', markSize: 18 }, { scale: 1.5 }),
+  venoshock: thrown('drop', [180, 70, 200], { ringWave: { colors: ['#2a0a2a', '#a040a0', '#f0c0ff'], r: 34, life: 0.4 }, fx: 'sludge', n: 14, mark: 'energy', markRgb: [160, 60, 170], markSize: 24 }, { scale: 1.6 }),
+  // Belch: a blast of gas out of the mouth, the shot a puff of it.
+  belch: withBreath(thrown('puffs', [200, 210, 110], { burst: { colors: ['#e0d8a0', '#a09858', '#5a5430'], n: 24, up: 40 }, fx: 'gas', n: 8 }, { scale: 1.4 }), { colors: ['#f0f0b0', '#c8d060', '#7a7a30'], dur: 0.3, spread: 0.3 }, 0.02),
+  // Spit Up: the stockpiled orbs, released together.
+  spitUp: thrown('stockOrbs', [240, 200, 220], { burst: { colors: [W, '#ffe0f0', '#c8a0b8'], n: 20, up: 80 }, rings: { colors: [W, '#ffe0f0'], r: 34 } }, { scale: 1.3 }),
+  rockWrecker: thrown('rock', [138, 122, 96], { fx: 'debris', n: 26, mark: 'fracture', markSize: 30, rings: { colors: [W, '#e8dcc0', '#a08a60'], r: 46 } }, { scale: 3 }),
 });
 // Volleys (split or multi-hit) keep their shots; each shot looks like what is thrown, and breaths blow a cone.
-const shots = (style, rgb, n, land, o = {}) => thrown(style, rgb, land, { n, gap: o.gap ?? 0.07, part: o.part ?? true, scale: o.scale ?? 1.1, dur: o.dur ?? 0.28, charge: o.charge ?? 0.2, anim: o.anim, gather: o.gather, sound: o.sound });
-const withBreath = (r, breath, at = 0.05) => ({ seq: { ...r.seq, steps: [{ at, breath }, ...r.seq.steps] } });
 Object.assign(MOVE_ANIMS, {
-  silverWind: withBreath(shots('crystal', [225, 230, 240], 3, { fx: 'glitter', n: 14 }), { colors: [W, '#e8ecf4', '#b8c0d0'], dur: 0.4, spread: 0.32, icon: 'sparkle', iconColor: '#e8ecf4' }),
-  twineedle: shots('needle', [220, 240, 140], 2, { fx: 'sludge', n: 6 }, { part: false, gap: 0.1 }),
-  beatUp: thrown('shadePack', [200, 120, 255], { fx: 'wisps', n: 12, rings: { colors: VIO, r: 34 } }, { anim: 'Attack', scale: 1.3 }),
-  dragonBreath: withBreath(shots('flame', [140, 220, 150], 3, { fx: 'flames', n: 10, sparkle: true }), { colors: [W, '#9fffc8', '#5a3ad8'], dur: 0.4, spread: 0.3 }),
-  dragonDarts: shots('dreepyDart', [119, 191, 168], 2, { rings: { colors: [W, '#b090ff'], r: 30 } }, { part: false, gap: 0.12, scale: 1 }),
-  fairyWind: withBreath(shots('crystal', [255, 190, 230], 2, { fx: 'glitter', n: 14 }), { colors: [W, '#ffe0f0', '#ff9ad0'], dur: 0.35, spread: 0.3, icon: 'sparkle', iconColor: '#ffd0ec' }),
-  gust: withBreath(shots('crystal', [235, 248, 255], 2, { fx: 'wind', n: 18 }), { colors: [W, '#e8f6ff', '#9fc8e8'], dur: 0.32, spread: 0.25 }),
-  ominousWind: withBreath(shots('spiritFlame', [170, 110, 230], 3, { fx: 'wisps', n: 14 }), { colors: ['#e0c8ff', '#7a48b8', '#2a1838'], dur: 0.4, spread: 0.3 }),
-  frostBreath: withBreath(shots('crystal', [200, 240, 255], 3, { fx: 'ice', mark: 'frost', markSize: 18 }), { colors: ['#d8f6ff', '#7ab8e8', '#3a6aa8'], dur: 0.4, spread: 0.3, icon: 'sparkle', iconColor: '#d8f6ff' }),
+  // Silver Wind, Fairy Wind, Gust, Ominous Wind: crescents of wind in the move's colour, riding a gust.
+  silverWind: withBreath(shots('gustCrescent', [200, 206, 220], 3, { fx: 'glitter', n: 12 }), { colors: [W, '#e8ecf4', '#9aa4b8'], dur: 0.35, spread: 0.3, size: [2, 3] }),
+  twineedle: shots('needle', [220, 240, 140], 2, { fx: 'sludge', n: 6 }),
+  beatUp: thrown('shadePack', [200, 120, 255], { fx: 'wisps', n: 12, rings: { colors: VIO, r: 34 } }, { scale: 1.2 }),
+  // Dragon Breath: the breath is the move; the shots are small puffs of its green flame inside it.
+  dragonBreath: withBreath(shots('flame', [140, 220, 150], 3, { fx: 'flames', n: 8 }, { scale: 0.8 }), { colors: [W, '#9fffc8', '#5a3ad8'], dur: 0.4, spread: 0.3 }),
+  dragonDarts: shots('dreepyDart', [119, 191, 168], 2, { rings: { colors: [W, '#b090ff'], r: 30 } }, { scale: 1 }),
+  fairyWind: withBreath(shots('gustCrescent', [255, 170, 220], 2, { fx: 'glitter', n: 14 }), { colors: [W, '#ffe0f0', '#ff9ad0'], dur: 0.3, spread: 0.3, size: [2, 3] }),
+  gust: shots('gustCrescent', [235, 248, 255], 2, { fx: 'wind', n: 18 }),
+  ominousWind: withBreath(shots('gustCrescent', [140, 90, 200], 3, { fx: 'wisps', n: 14 }), { colors: ['#e0c8ff', '#7a48b8', '#2a1838'], dur: 0.35, spread: 0.3, size: [2, 4] }),
+  frostBreath: withBreath(shots('crystal', [200, 240, 255], 3, { fx: 'ice', mark: 'frost', markSize: 18 }), { colors: [W, '#9fd0f0', '#4a7ab0'], dur: 0.4, spread: 0.3, icon: 'sparkle', iconColor: '#ffffff' }),
   acidSpray: shots('drop', [170, 230, 90], 2, { fx: 'sludge', n: 10, mark: 'energy', markRgb: [150, 200, 70], markSize: 16 }),
-  poisonSting: shots('needle', [200, 110, 220], 3, { fx: 'sludge', n: 6 }, { dur: 0.22 }),
-  rockThrow: shots('rock', [168, 150, 120], 3, { fx: 'debris', n: 10, mark: 'fracture', markSize: 14 }, { anim: 'Attack', scale: 1.2 }),
-  smackDown: shots('rock', [140, 128, 108], 3, { fx: 'debris', n: 10, mark: 'fracture', markSize: 14 }, { anim: 'Attack', scale: 1.3 }),
-  magnetBomb: shots('bomb', [180, 190, 210], 3, { fx: 'metal', rings: { colors: [W, '#dfe7f2'], r: 30 } }),
-  waterShuriken: shots('shuriken', [120, 190, 255], 5, { fx: 'splash' }, { part: false, gap: 0.06, dur: 0.22, scale: 1 }),
-  barbBarrage: thrown('barbPack', [176, 96, 208], { fx: 'sludge', n: 10 }, { anim: 'Attack', scale: 1.3 }),
+  poisonSting: shots('needle', [200, 110, 220], 3, { fx: 'sludge', n: 6 }),
+  rockThrow: shots('rock', [138, 122, 96], 3, { fx: 'debris', n: 10, mark: 'fracture', markSize: 14 }, { scale: 1.2 }),
+  smackDown: shots('rock', [120, 108, 92], 3, { fx: 'debris', n: 10, mark: 'fracture', markSize: 14 }, { scale: 1.3 }),
+  magnetBomb: shots('magnet', [180, 190, 210], 3, { fx: 'metal', rings: { colors: [W, '#dfe7f2'], r: 30 } }, { scale: 1 }),
+  waterShuriken: shots('shuriken', [120, 190, 255], 5, { fx: 'splash' }, { scale: 1 }),
+  barbBarrage: thrown('barbPack', [176, 96, 208], { fx: 'sludge', n: 10 }, { scale: 1.3 }),
 });
 // Recipe volleys that drew the wrong thing.
 const restyle = (id, from, to, rgbs) => look(id, { seq: { ...MOVE_ANIMS[id].seq, steps: MOVE_ANIMS[id].seq.steps.map((s, i) => (s.missile && s.missile.style === from ? { ...s, missile: { ...s.missile, style: to, ...(rgbs && { rgb: rgbs.shift() }) } } : s)) } });
 restyle('swift', 'orb', 'star');
 restyle('triAttack', 'orb', 'orb', [[255, 110, 60], [120, 200, 255], [255, 230, 80]]);
-restyle('appleAcid', 'orb', 'apple');
 const addSteps = (id, steps) => look(id, { seq: { ...MOVE_ANIMS[id].seq, steps: [...MOVE_ANIMS[id].seq.steps, ...steps] } });
 // Flower Trick stays a strike on the foe's spot (it never misses); the rigged bouquet is tossed onto it and goes off.
 {
@@ -937,18 +942,22 @@ const addSteps = (id, steps) => look(id, { seq: { ...MOVE_ANIMS[id].seq, steps: 
     { at: 0, icons: { kind: 'sparkle', on: 'user', n: 2, spread: 20, life: 0.5 } }, { at: 0.1, volleyFx: { style: 'bouquet', n: 1, dur: 0.3, rgb: [255, 122, 176], scale: 1.4, spread: 0 } }] } });
 }
 look('gravApple', { seq: { ...MOVE_ANIMS.gravApple.seq, steps: [...MOVE_ANIMS.gravApple.seq.steps.filter(s => !s.burst || s.hit), { at: 0.1, meteors: { n: 1, style: 'apple', spread: 0, dur: 0.4, scale: 2.2 } }, { at: 0.5, burst: { colors: [W, '#c8ff8a', '#c8402c'], n: 16, up: 60 }, fx: 'dust', n: 10, mark: 'fracture', markSize: 22 }] } });
-addSteps('saltCure', [{ at: 0.1, meteors: { n: 6, style: 'salt', spread: 18, dur: 0.3, scale: 1.2 } }]);
-look('thousandArrows', { seq: { ...MOVE_ANIMS.thousandArrows.seq, steps: [...MOVE_ANIMS.thousandArrows.seq.steps.map(({ pillar, ...s }) => s), { at: 0.05, meteors: { n: 9, style: 'arrow', spread: 34, dur: 0.42, rgb: [170, 210, 90], scale: 1.2 } }] } });
-addSteps('stoneAxe', [{ at: 0.42, slash: { colors: ['#a08a60', W], n: 1, radius: 30, width: 8 } }]);
-look('gigatonHammer', { seq: { ...MOVE_ANIMS.gigatonHammer.seq, steps: [...MOVE_ANIMS.gigatonHammer.seq.steps.map(({ spikes, ...s }) => s), { at: 0.58, slash: { colors: ['#5a6478', '#c8d0e0', W], n: 1, radius: 40, width: 12 } }, { at: 0.6, fx: 'debris', n: 24, mark: 'fracture', markSize: 40, rings: { colors: [W, '#c8d0e0', '#5a6478'], r: 54 } }] } });
+addSteps('saltCure', [{ at: 0.1, meteors: { n: 6, style: 'salt', spread: 18, dur: 0.3, stagger: 0, scale: 1.2 } }]);
+look('thousandArrows', { seq: { ...MOVE_ANIMS.thousandArrows.seq, steps: [...MOVE_ANIMS.thousandArrows.seq.steps.map(({ pillar, ...s }) => s), { at: 0.06, meteors: { n: 9, style: 'arrow', spread: 34, dur: 0.42, stagger: 0.0025, rgb: [170, 210, 90], scale: 1.2 } }] } });
+// Stone Axe: an axe of stone chops down on the spot as the blades erupt.
+addSteps('stoneAxe', [{ at: 0.27, meteors: { n: 1, style: 'axe', spread: 0, dur: 0.18, scale: 1.6 } }]);
+// Gigaton Hammer: Tinkaton's huge hammer comes down on the spot as the blow lands.
+look('gigatonHammer', { seq: { ...MOVE_ANIMS.gigatonHammer.seq, steps: [...MOVE_ANIMS.gigatonHammer.seq.steps.map(({ spikes, ...s }) => s), { at: 0.42, meteors: { n: 1, style: 'hammer', spread: 0, dur: 0.18, scale: 2 } }, { at: 0.6, fx: 'debris', n: 24, mark: 'fracture', markSize: 40, rings: { colors: [W, '#c8d0e0', '#5a6478'], r: 54 } }] } });
 // Songs and dances (areas round the user keep their area).
 addSteps('torchSong', [{ at: 0.05, breath: { colors: [W, '#ffb070', '#ff5a2a'], dur: 0.4, spread: 0.35 } }, { at: 0.1, icons: { kind: 'note', on: 'user', n: 3, spread: 30, color: '#ffb070', stagger: 0.1 } }]);
 addSteps('chatter', [{ at: 0.1, icons: { kind: 'note', on: 'user', n: 4, spread: 34, color: '#ffe066', stagger: 0.06 } }]);
 addSteps('relicSong', [{ at: 0.05, anim: 'Rotate', icons: { kind: 'note', on: 'user', n: 4, spread: 34, color: '#fff6b0', stagger: 0.1 } }]);
-addSteps('sparklingAria', [{ at: 0.05, icons: { kind: 'note', on: 'user', n: 3, spread: 30, color: '#9fd8ff', stagger: 0.1 } }, { at: 0.15, icons: { kind: 'bubble', on: 'user', n: 6, spread: 60, stagger: 0.04, rise: 30 } }]);
-addSteps('revelationDance', [{ at: 0, anim: 'Rotate', orbit: { colors: [W, '#ffd070', '#ff9a3a'], until: 0.25, r: 24 } }]);
+addSteps('sparklingAria', [{ at: 0.05, icons: { kind: 'note', on: 'user', n: 2, color: '#9fd8ff', stagger: 0.1 } }, { at: 0.2, icons: { kind: 'bubble', n: 2 } }]);
+// Revelation Dance: Oricorio dances, feathers of its style's colour flying.
+addSteps('revelationDance', [{ at: 0, anim: 'Rotate', orbit: { colors: [W, '#ffd070', '#ff9a3a'], until: 0.25, r: 24 } }, { at: 0.1, icons: { kind: 'feather', on: 'user', n: 2, color: '#ffd070' } }]);
 addSteps('fieryDance', [{ at: 0, anim: 'Rotate', vortex: { life: 0.7, ...funnel('#5a1a08', '#ff7a2a', '#ffe08a', { bits: '#fff0a0', r0: 18, r: 30, height: 40 }) }, where: 'user' }]);
-addSteps('petalBlizzardAtk', [{ at: 0.02, vortex: { life: 0.7, ...funnel('#7a2a4a', '#ff9ac8', '#ffe0f0', { bits: '#ffffff', r0: 30, r: 72, height: 26, bands: 5, spin: 10 }) }, where: 'user' }, { at: 0.25, burst: { colors: PINK, n: 30, up: 60 } }]);
+// Petal Blizzard: a storm of petals flung out all round the user.
+addSteps('petalBlizzardAtk', [{ at: 0.04, fling: { r: 90, n: 28, life: 0.6 }, where: 'user' }, { at: 0.12, fling: { r: 70, n: 18, life: 0.5 }, where: 'user' }]);
 
 // Contact moves keep their strike or rush; the swing, wind-up and landing match the move.
 const jab = colors => strike(colors, { fx: 'jab' });
@@ -957,61 +966,79 @@ const land = (type, more = [], o = {}) => [...impact(type, o), ...more];
 for (const [id, colors, type] of [['fellStinger', ['#d8f080', W], 'bug'], ['peck', [W, '#cfeaff'], 'flying'], ['furyAttack', [W, '#f0f0d8'], 'normal'], ['hornAttack', [W, '#f0f0d8'], 'normal'],
   ['poisonJab', ['#e0a0f0', W], 'poison'], ['smartStrike', ['#dfe7f2', W], 'steel'], ['branchPoke', ['#c89a58', '#c8ff8a'], 'grass']]) merge(id, { ...jab(colors), impact: land(type) });
 Object.assign(MOVE_ANIMS, {
-  skitterSmack: { ...strike(['#a8d848', W], { fx: 'arc' }), windup: [{ at: 0, afterimage: { n: 4, color: '#a8d848' } }], impact: land('bug', [], { slash: 1 }) },
-  zingZap: { ...rollIn('electric', ['#fff27a', W], { anim: 'Attack', until: 0.16 }), impact: land('electric', [], { burst: 14 }) },
-  drainingKiss: { ...strike(['#ff8ac0', W], { fx: 'jab' }), impact: [{ at: 0, icons: { kind: 'heart', n: 3, spread: 22, stagger: 0.06 } }, { at: 0.05, siphon: { n: 14, colors: [W, '#ffd0ec', '#f080b0'] } }, { at: 0.15, siphon: { n: 10, colors: [W, '#ffd0ec', '#f080b0'] } }] },
+  // Skitter Smack: afterimages as it skitters in (during the rush, not on the spot before it).
+  skitterSmack: { ...strike(['#a8d848', W], { fx: 'arc' }), windup: [{ at: 0.1, afterimage: { n: 3, color: '#a8d848' } }], impact: land('bug', [], { slash: 1 }) },
+  // Zing Zap: a zig-zag bolt cracks down onto the foe at the contact.
+  zingZap: { ...rollIn('electric', ['#fff27a', W], { anim: 'Attack', until: 0.16 }), impact: land('electric', [{ at: 0, dropBolt: { h: 56, life: 0.15 } }], { burst: 12 }) },
+  // Draining Kiss: a kiss, and the energy drains back into the user.
+  drainingKiss: { ...strike(['#ff8ac0', W], { fx: 'arc', width: 4, spread: 1.2 }), impact: [{ at: 0, icons: { kind: 'kiss', n: 1 } }, { at: 0.05, siphon: { n: 14, colors: [W, '#ffd0ec', '#f080b0'] } }, { at: 0.15, siphon: { n: 10, colors: [W, '#ffd0ec', '#f080b0'] } }] },
   armThrust: { ...strike(['#ffd0b0', W], { fx: 'punchT' }), impact: land('fighting', [], { burst: 6 }) },
-  axeKick: { ...strike(['#ffd0b0', W], { fx: 'arc', anim: 'Hop' }), impact: land('fighting', [{ at: 0, slash: { colors: ['#c8402c', W], n: 1, radius: 26, width: 8 }, fx: 'debris', n: 12, mark: 'fracture', markSize: 22 }]) },
-  circleThrow: { ...strike(['#ffd0b0', W], { fx: 'arc', anim: 'Rotate' }), impact: land('fighting', [{ at: 0.05, fx: 'wind', n: 18 }, { at: 0.1, fx: 'dust', n: 10 }]) },
+  axeKick: { ...strike(['#ffd0b0', W], { fx: 'arc' }), impact: land('fighting', [{ at: 0, slash: { colors: ['#c8402c', W], n: 1, radius: 26, width: 8 }, fx: 'debris', n: 12, mark: 'fracture', markSize: 22 }]) },
+  circleThrow: { ...strike(['#ffd0b0', W], { fx: 'arc' }), impact: land('fighting', [{ at: 0.05, fx: 'wind', n: 18 }, { at: 0.1, fx: 'dust', n: 10 }]) },
   forcePalm: { ...strike(['#ffd0b0', W], { fx: 'punchT' }), impact: [{ at: 0, rings: { colors: [W, '#ffd0b0', '#c8402c'], r: 40 } }, { at: 0.06, rings: { colors: [W, '#ffd0b0'], r: 56 }, fx: 'sparks', n: 8 }] },
   rockSmash: { ...strike(['#ffd0b0', W], { fx: 'punchT' }), impact: land('fighting', [{ at: 0, fx: 'debris', n: 14, mark: 'fracture', markSize: 16 }]) },
-  submission: { ...strike(['#ffd0b0', W], { fx: 'arc', anim: 'Rotate' }), impact: land('fighting', [{ at: 0.05, fx: 'debris', n: 14, mark: 'fracture', markSize: 24 }, { at: 0.08, fx: 'dust', n: 12 }]) },
+  // Submission: grappling arcs close on the foe, then the slam throws up dust.
+  submission: { ...strike(['#ffd0b0', W], { fx: 'arc' }), impact: land('fighting', [{ at: 0, slash: { colors: ['#ffd0b0', W], n: 2, radius: 20 } }, { at: 0.08, fx: 'debris', n: 14, mark: 'fracture', markSize: 24, rings: { colors: [W, '#e8dcc0'], r: 40 } }, { at: 0.1, fx: 'dust', n: 12 }]) },
   astonish: { ...strike(['#c8a0ff', W], { fx: 'arc' }), impact: [{ at: 0, icons: { kind: 'exclaim', n: 1, scale: 1.4, life: 0.6 }, rings: { colors: [W, '#c8a0ff', '#6a3a8a'], r: 36 } }, { at: 0.06, rings: { colors: ['#c8a0ff'], r: 52 }, fx: 'wisps', n: 8 }] },
-  lick: { ...strike(['#ff8ab0', '#ffd0e0'], { fx: 'arc', width: 7, spread: 1.6 }), impact: [{ at: 0, fx: 'sparks', n: 6, icons: { kind: 'sweat', n: 1, life: 0.6 } }] },
+  // Lick: a long pink tongue thrust at the foe.
+  lick: { ...strike(['#ff8ab0', '#ffd0e0'], { fx: 'jab', width: 5 }), impact: [{ at: 0, fx: 'sparks', n: 6, icons: { kind: 'sweat', n: 1, life: 0.6 } }] },
   tropKick: { ...strike(['#62b947', W], { fx: 'arc' }), impact: land('grass', [{ at: 0, burst: { colors: [W, '#ff9ac8', '#ffd84a'], n: 16, up: 90 } }]) },
-  bind: { ...strike(['#c89a58', '#f0d8a0'], { fx: 'arc' }), impact: [{ at: 0, coil: { colors: ['#4a3418', '#c89a58', '#f0d8a0'], n: 3, life: 0.9 } }, { at: 0.1, fx: 'dust', n: 6 }] },
-  wrap: { ...strike(['#c89a58', '#f0d8a0'], { fx: 'arc' }), impact: [{ at: 0, coil: { colors: ['#2a4a1a', '#7ab04a', '#d8f0a0'], n: 3, life: 0.9 } }, { at: 0.1, fx: 'dust', n: 6 }] },
-  clamp: { ...strike(['#9fc8e8', W], { fx: 'bite' }), impact: [{ at: 0, coil: { colors: ['#1a3a5a', '#8fb8d8', W], n: 2, life: 0.8 } }, { at: 0.05, fx: 'splash' }] },
-  viseGrip: { ...strike([W, '#f0f0d8'], { fx: 'bite' }), impact: land('normal', [{ at: 0, coil: { colors: ['#3a3a3a', '#c8c8b0', W], n: 1, life: 0.5 } }]) },
-  covet: { ...strike(['#ff8ac0', W], { fx: 'arc' }), windup: [{ at: 0, icons: { kind: 'heart', on: 'user', n: 2, spread: 18, life: 0.6 } }], impact: [{ at: 0, icons: { kind: 'berry', n: 1, rise: 30, life: 0.6 } }] },
+  // Bind, Wrap: two thin bands wrap round the foe (round it, behind and in front, so it stays in view).
+  bind: { ...strike(['#c89a58', '#f0d8a0'], { fx: 'arc' }), impact: [{ at: 0, coil: { colors: ['#4a3418', '#c89a58', '#f0d8a0'], n: 2, life: 0.5 } }] },
+  wrap: { ...strike(['#c89a58', '#f0d8a0'], { fx: 'arc' }), impact: [{ at: 0, coil: { colors: ['#2a4a1a', '#7ab04a', '#d8f0a0'], n: 2, life: 0.5 } }] },
+  // Clamp, Vise Grip: two halves (shell, pincers) snap shut on the foe.
+  clamp: { ...strike(['#9fc8e8', W], { fx: 'bite' }), impact: [{ at: 0, slash: { colors: ['#1a3a5a', '#8fb8d8', W], n: 2, radius: 18, width: 6 } }, { at: 0.05, fx: 'splash' }] },
+  viseGrip: { ...strike([W, '#f0f0d8'], { fx: 'bite' }), impact: land('normal', [{ at: 0, slash: { colors: ['#3a3a3a', '#c8c8b0', W], n: 2, radius: 18, width: 5 } }]) },
+  // Covet: it snatches the foe's item, which flies back to the user.
+  covet: { ...strike(['#ff8ac0', W], { fx: 'arc' }), impact: [{ at: 0.02, volleyFx: { style: 'berry', n: 1, dur: 0.3, scale: 1, spread: 0, back: true } }] },
   furySwipes: { ...strike([W, '#f0f0d8'], { fx: 'claw' }), impact: land('normal', [], { slash: 2 }) },
-  hyperDrill: { ...strike([W, '#f0f0d8'], { fx: 'jab', anim: 'Rotate' }), windup: windup('normal', { until: 0.2, after: true }), impact: land('normal', [{ at: 0, slash: { colors: [W, '#f0f0d8'], n: 3, radius: 16 } }]) },
-  populationBomb: { ...MOVE_ANIMS.populationBomb, impact: [...(MOVE_ANIMS.populationBomb?.impact ?? []), { at: 0, toss: { n: 6, style: 'mouse', rgb: [244, 240, 232], scale: 1.1, spread: 22, dur: 0.22 } }] },
+  hyperDrill: { ...strike([W, '#f0f0d8'], { fx: 'jab' }), windup: [...windup('normal', { until: 0.2 }), { at: 0.12, afterimage: { n: 3, color: '#f0f0d8' } }], impact: land('normal', [{ at: 0, slash: { colors: [W, '#f0f0d8'], n: 3, radius: 16 } }]) },
+  // Population Bomb: the family of mice rush in with the user (thrown in the wind-up, so they arrive with the blows).
+  populationBomb: { ...MOVE_ANIMS.populationBomb, windup: [...(MOVE_ANIMS.populationBomb?.windup ?? []), { at: 0, toss: { n: 6, style: 'mouse', rgb: [244, 240, 232], scale: 1.1, spread: 22, dur: 0.18 } }] },
   ragingBull: { ...rollIn('normal', [W, '#ff7a5a'], { anim: 'Attack', until: 0.2 }), impact: land('normal', [], { big: true, burst: 14 }).map(({ shake, punch, ...s }) => s) },
-  rockClimb: { ...rollIn('normal', [W, '#e8dcc0'], { anim: 'Attack', until: 0.16 }), impact: land('rock', [], { burst: 10 }) },
-  psyshieldBash: { ...rollIn('psychic', ['#ff8ad0', W], { anim: 'Attack', until: 0.2 }), impact: land('psychic', [{ at: 0, dome: { r: 30, rgb: [255, 140, 210], life: 0.4 } }]) },
-  stomp: { ...strike([W, '#f0f0d8'], { fx: 'arc', anim: 'Hop' }), impact: land('normal', [{ at: 0, fx: 'debris', n: 14, mark: 'fracture', markSize: 24 }, { at: 0.05, fx: 'dust', n: 12 }]) },
-  strength: { ...strike([W, '#ffe8a0'], { fx: 'punchT' }), impact: land('normal', [], { big: true, burst: 12 }).map(({ shake, punch, ...s }) => s) },
-  thrash: { ...strike([W, '#ff9a7a'], { fx: 'arc', anim: 'Rotate' }), windup: [{ at: 0, icons: { kind: 'anger', on: 'user', life: 0.6 } }], impact: land('normal', [{ at: 0.05, fx: 'dust', n: 14 }], { slash: 2 }) },
-  hardPress: { ...strike(['#dfe7f2', W], { fx: 'punchT' }), impact: land('steel', [{ at: 0.05, coil: { colors: ['#3a4250', '#c8d0e0', W], n: 2, life: 0.5 } }]) },
-  spinOut: { ...strike(['#dfe7f2', W], { fx: 'arc', anim: 'Rotate' }), windup: [{ at: 0, fx: 'dust', n: 10, where: 'user' }], impact: land('steel', [{ at: 0.05, fx: 'dust', n: 10 }]) },
+  rockClimb: { ...addWind(rollIn('normal', [W, '#e8dcc0'], { anim: 'Attack', until: 0.16 }), [{ at: 0.05, fx: 'debris', n: 8, where: 'user' }]), impact: land('rock', [], { burst: 10 }) },
+  // Psyshield Bash: the user rushes in wrapped in its psychic shield.
+  psyshieldBash: { ...addWind(rollIn('psychic', ['#ff8ad0', W], { anim: 'Attack', until: 0.2 }), [{ at: 0, orbit: { colors: [W, '#ff8ad0', '#a03a80'], until: 0.3, r: 24 } }]), impact: land('psychic') },
+  stomp: { ...strike([W, '#f0f0d8'], { fx: 'arc' }), impact: land('normal', [{ at: 0, fx: 'debris', n: 14, mark: 'fracture', markSize: 24 }, { at: 0.05, fx: 'dust', n: 12 }]) },
+  strength: { ...strike([W, '#ffe8a0'], { fx: 'punchT' }), impact: [...land('normal', [], { big: true, burst: 12 }).map(({ shake, punch, ...s }) => s), { at: 0.02, mark: 'fracture', markSize: 24 }] },
+  thrash: { ...strike([W, '#ff9a7a'], { fx: 'arc' }), windup: [{ at: 0, icons: { kind: 'anger', on: 'user', life: 0.6 } }], impact: land('normal', [{ at: 0.05, fx: 'dust', n: 14 }], { slash: 2 }) },
+  // Hard Press: a steel slab presses down on the foe.
+  hardPress: { ...strike(['#dfe7f2', W], { fx: 'punchT' }), impact: land('steel', [{ at: 0, drop: { style: 'slab', dur: 0.12, h: 40 } }, { at: 0.12, fx: 'debris', n: 10, mark: 'fracture', markSize: 20 }]) },
+  spinOut: { ...strike(['#dfe7f2', W], { fx: 'arc' }), windup: [{ at: 0, fx: 'dust', n: 10, where: 'user' }], impact: land('steel', [{ at: 0.05, fx: 'dust', n: 10 }]) },
 });
 // Rushes keep their rush.
-merge('drillPeck', { windup: windup('flying', { until: 0.18, after: true }), impact: land('flying', [{ at: 0, slash: { colors: [W, '#cfeaff'], n: 3, radius: 16 } }]) });
-merge('drillRun', { windup: windup('ground', { until: 0.18, after: true }), impact: land('ground', [{ at: 0, slash: { colors: ['#e8d0a0', W], n: 3, radius: 16 }, fx: 'debris', n: 14 }]) });
+merge('drillPeck', { windup: [...windup('flying', { until: 0.18 }), { at: 0.12, afterimage: { n: 3, color: '#cfeaff' } }], impact: land('flying', [{ at: 0, slash: { colors: [W, '#cfeaff'], n: 3, radius: 16 } }]) });
+merge('drillRun', { windup: [...windup('ground', { until: 0.18 }), { at: 0.12, afterimage: { n: 3, color: '#e8d0a0' } }], impact: land('ground', [{ at: 0, slash: { colors: ['#e8d0a0', W], n: 3, radius: 16 }, fx: 'debris', n: 14 }]) });
 merge('ceaselessEdge', { impact: [{ at: 0, slash: { colors: ['#c8a0ff', W], n: 2, radius: 22 } }, { at: 0.06, spikes: { n: 4, style: 'stone', spread: 18, life: 0.9 } }, { at: 0.06, fx: 'wisps', n: 8 }] });
-merge('fakeOut', { impact: [{ at: 0, icons: { kind: 'hand', n: 2, spread: 14, life: 0.4, rise: 4, scale: 1.3 }, rings: { colors: [W, '#f0f0d8'], r: 34 } }, { at: 0.04, rings: { colors: [W], r: 48 } }] });
+// Fake Out: a clap of the hands right in the foe's face.
+merge('fakeOut', { impact: [{ at: 0, icons: { kind: 'clap', n: 1, life: 0.35, rise: 2, scale: 2 }, rings: { colors: [W, '#f0f0d8'], r: 34 } }, { at: 0.04, rings: { colors: [W], r: 48 } }] });
 merge('supercellSlam', { impact: [{ at: 0, lightning: { n: 1, width: 5, branches: 5 }, fx: 'sparks', n: 18, mark: 'burn', markSize: 20, rings: { colors: [W, '#fff27a', '#e0b000'], r: 40 } }] });
 merge('braveBird', { windup: [{ at: 0, orbit: { colors: [W, '#bfe4ff', '#5aa6f0'], until: 0.16, r: 22 } }] });
 // Areas round the user keep their area; breaths and sprays blow from the user as the wave goes out.
 const areaFx = (id, steps, imp) => look(id, { windup: [...(MOVE_ANIMS[id]?.windup ?? []), ...steps], ...(imp && { impact: [...(MOVE_ANIMS[id]?.impact ?? []), ...imp] }) });
-areaFx('acid', [{ at: 0.04, breath: { colors: ['#f0ffc0', '#c8e050', '#a040a0'], dur: 0.32, spread: 0.6, size: [2, 4] } }], [{ at: 0, fx: 'sludge', n: 10 }]);
-areaFx('heatWave', [{ at: 0.02, breath: { colors: ['#fff0a0', '#ffb070', '#ff5a2a'], dur: 0.4, spread: 0.7, rate: 160 } }], [{ at: 0, fx: 'flames', n: 14 }]);
-areaFx('glaciate', [{ at: 0.02, breath: { colors: ['#d8f6ff', '#7ab8e8', '#3a6aa8'], dur: 0.42, spread: 0.7, rate: 160, icon: 'sparkle', iconColor: '#d8f6ff' } }], [{ at: 0, fx: 'ice', mark: 'frost', markSize: 26 }]);
-areaFx('icyWind', [{ at: 0.02, breath: { colors: ['#e8f6ff', '#9be6ff', '#4a8ac8'], dur: 0.38, spread: 0.6, size: [2, 4], icon: 'sparkle', iconColor: '#d8f6ff' } }], [{ at: 0, fx: 'ice', mark: 'frost', markSize: 18 }]);
-areaFx('powderSnow', [{ at: 0.02, breath: { colors: [W, '#bfe8ff', '#6aa8d8'], dur: 0.36, spread: 0.6, size: [2, 3], rate: 180, icon: 'sparkle', iconColor: '#ffffff' } }], [{ at: 0, mark: 'frost', markSize: 20, burst: { colors: [W, '#e8f6ff'], n: 14, up: 50 } }]);
-areaFx('eruptionAtk', [{ at: 0.02, burst: { colors: ['#fff0a0', '#ff7a2a', '#5a1a08'], n: 24, up: 220 }, where: 'user' }, { at: 0.1, meteors: { n: 5, style: 'draco', spread: 60, dur: 0.4, rgb: [255, 110, 40] }, where: 'user' }], [{ at: 0, fx: 'flames', n: 16, mark: 'scorch', markSize: 22 }]);
+// These are areas round the user: the spray goes out all round it (radial), not in a cone.
+areaFx('acid', [{ at: 0.04, breath: { radial: true, colors: ['#f0ffc0', '#c8e050', '#a040a0'], dur: 0.28, rate: 140, size: [2, 4] } }], [{ at: 0, fx: 'sludge', n: 10 }]);
+areaFx('heatWave', [{ at: 0.02, breath: { radial: true, colors: ['#fff0a0', '#ffb070', '#ff5a2a'], dur: 0.3, rate: 140, size: [2, 4], speed: [150, 240] } }], [{ at: 0, fx: 'flames', n: 14 }]);
+areaFx('glaciate', [{ at: 0.02, breath: { radial: true, colors: [W, '#9fd0f0', '#4a7ab0'], dur: 0.3, rate: 200, icon: 'sparkle', iconColor: '#ffffff' } }, { at: 0.18, spikes: { n: 6, style: 'ice', spread: 60, life: 0.5 }, where: 'user' }], [{ at: 0, fx: 'ice', mark: 'frost', markSize: 26 }]);
+areaFx('icyWind', [{ at: 0.02, breath: { radial: true, colors: [W, '#9fd0f0', '#4a7ab0'], dur: 0.3, rate: 170, size: [2, 4], speed: [160, 240], icon: 'sparkle', iconColor: '#ffffff' } }], [{ at: 0, fx: 'ice', mark: 'frost', markSize: 18 }]);
+areaFx('powderSnow', [{ at: 0.02, breath: { radial: true, colors: [W, '#4a7ab0'], dur: 0.28, rate: 200, size: [2, 3] } }], [{ at: 0, mark: 'frost', markSize: 20 }]);
+// Eruption: lava rocks thrown up round the user come down as the blast goes out (they land by the blow, not after).
+areaFx('eruptionAtk', [{ at: 0.0, burst: { colors: ['#fff0a0', '#ff7a2a', '#5a1a08'], n: 24, up: 220 }, where: 'user' }, { at: 0.0, meteors: { n: 5, style: 'draco', spread: 60, dur: 0.2, stagger: 0.004, rgb: [255, 110, 40] }, where: 'user' }], [{ at: 0, fx: 'flames', n: 16, mark: 'scorch', markSize: 22 }]);
 areaFx('mindBlown', [{ at: 0.18, burst: { colors: ['#fff0a0', '#ff9a3a', '#b8461c'], n: 40, up: 200 }, rings: { colors: [W, '#ffd070', '#ff5a2a'], r: 70 }, where: 'user', glow: { rgb: [255, 150, 60], r: 40 } }]);
-areaFx('electroweb', [], [{ at: 0, web: { colors: ['#3a3a1a', '#fff27a'], r: 24, spark: '#ffffff', life: 1 } }]);
+areaFx('electroweb', [], [{ at: 0, web: { colors: ['#3a3a1a', '#fff27a'], r: 18, spark: '#ffffff', life: 0.5 } }]);
 areaFx('parabolicCharge', [], [{ at: 0.05, siphon: { n: 14, colors: [W, '#fff27a', '#e0b000'] } }]);
 areaFx('landsWrath', [], [{ at: 0, spikes: { n: 5, style: 'rock', spread: 18 }, burst: { colors: [W, '#c8f080', '#6a8a30'], n: 20, up: 140 }, mark: 'fracture', markSize: 26 }]);
 areaFx('thousandWaves', [{ at: 0.18, ringWave: { colors: ['#3a2a10', '#b89058', '#f0d8a0'], r: 100, life: 0.5 } }], [{ at: 0, fx: 'debris', n: 14 }]);
 areaFx('muddyWater', [{ at: 0.18, ringWave: { colors: ['#2a1a08', '#8a6a3a', '#d8c090'], r: 100, life: 0.5 } }]);
 areaFx('sludgeWave', [{ at: 0.18, ringWave: { colors: ['#2a0a2a', '#a040a0', '#f0c0ff'], r: 100, life: 0.5 } }]);
-areaFx('coreEnforcer', [{ at: 0, orbit: { colors: [W, '#9fffc8', '#3fd07a'], until: 0.2, r: 22 } }], [{ at: 0, lines: { pts: [[-26, -18, 26, -18], [26, -18, -26, 18], [-26, 18, 26, 18]], colors: ['#1f8a4a', '#5fe08a', W], width: 9 } }, { at: 0.05, mark: 'scorch', markSize: 24 }]);
-areaFx('avalanche', [], [{ at: 0, meteors: { n: 4, style: 'crystal', spread: 18, dur: 0.3 } }, { at: 0.3, fx: 'ice', burst: { colors: [W, '#e8f6ff'], n: 16, up: 60 } }]);
-areaFx('wildboltStorm', [{ at: 0.1, lightning: { n: 3, width: 3, branches: 4 } }]);
-areaFx('springtideStorm', [{ at: 0.08, icons: { kind: 'heart', on: 'user', n: 4, spread: 60, stagger: 0.05, rise: 30 } }]);
+// Core Enforcer: a Z burned into the ground under the foe (thin lines, so the foe stays in view).
+areaFx('coreEnforcer', [{ at: 0, orbit: { colors: [W, '#9fffc8', '#3fd07a'], until: 0.2, r: 22 } }], [{ at: 0, lines: { pts: [[-26, 8, 26, 8], [26, 8, -26, 30], [-26, 30, 26, 30]], colors: ['#1f8a4a', '#5fe08a', W], width: 5 } }, { at: 0.05, mark: 'scorch', markSize: 24 }]);
+// Avalanche: ice comes crashing down round the user as the blow lands (in the wind-up, so it lands on the hit).
+areaFx('avalanche', [{ at: 0, meteors: { n: 6, style: 'crystal', spread: 50, dur: 0.21, stagger: 0.002, rgb: [220, 245, 255] }, where: 'user' }], [{ at: 0.02, fx: 'ice', burst: { colors: [W, '#e8f6ff', '#4a7ab0'], n: 16, up: 60 } }]);
+// Wildbolt Storm: bolts strike a ring round the user as its storm whips up.
+areaFx('wildboltStorm', [{ at: 0.1, lightning: { n: 3, width: 3, branches: 4, ring: 60 } }]);
+// Springtide Storm's love: hearts over the foe when it is hit.
+areaFx('springtideStorm', [], [{ at: 0.02, icons: { kind: 'heart', n: 2 } }]);
 // Beams keep their beam, in the colours of the description; things that fly beside them are drawn only.
 look('auroraBeam', { beam: { colors: ['#ff7ad0', '#9fffe0', '#fffbe0'], chargeColors: [W, '#9fffe0', '#ff7ad0'] }, impact: [{ at: 0, burst: { colors: ['#ff7ad0', '#9fffe0', '#fff27a'], n: 18, up: 80 } }] });
 look('prismaticLaser', { beam: { colors: ['#a060ff', '#60e0ff', '#ffffff'], chargeColors: [W, '#60e0ff', '#ff7ad0'] }, impact: [{ at: 0, burst: { colors: ['#ff7ad0', '#60e0ff', '#fff27a', '#a060ff'], n: 22, up: 90 }, fx: 'glitter', n: 12 }] });
@@ -1022,138 +1049,190 @@ look('armorCannon', { windup: [{ at: 0.45, volleyFx: { style: 'armor', n: 4, gap
 merge('gearGrind', { windup: [{ at: 0.05, volleyFx: { style: 'gear', n: 2, gap: 0.14, dur: 0.18, rgb: [185, 194, 204], scale: 1, spread: 4 } }] });
 
 // ── Status moves: what the description says happens (visual only; the move's rules are unchanged). Steps centre on
-// the foe for moves aimed at it and on the user otherwise; `on: 'user'` / `on: 'target'` pins icons and walls. ──
+// the foe for moves aimed at it and on the user otherwise; `on: 'user'` / `on: 'target'` pins icons and walls. What a
+// move aimed at the foe does to it (icons over it, bands, webs) plays only if the move works (moves.js Utility), and a
+// setup move's look plays as it releases. Hearts are for infatuation only, swirls for confusion only.
 const U = { on: 'user' }, T = { on: 'target' };
 const ic = (at, kind, o = {}) => ({ at, icons: { kind, ...o } });
-const swap = color => [ // psychic exchanges: a tether, an orb from each side crossing over
-  { at: 0.05, tether: { rgb: [255, 140, 210], life: 0.5 } },
-  { at: 0.1, icons: { kind: 'sparkle', ...U, color, life: 0.5 }, volleyFx: { style: 'orb', n: 1, dur: 0.3, rgb: [255, 160, 220], scale: 1, spread: 0 } },
-  { at: 0.15, rings: { colors: [W, color], r: 30 } },
-];
+const toFoe = (style, rgb, o = {}) => ({ volleyFx: { style, n: 1, dur: 0.3, rgb, scale: 1, spread: 0, ...o } });
+const fromFoe = (style, rgb, o = {}) => ({ volleyFx: { style, n: 1, dur: 0.3, rgb, scale: 1, spread: 0, back: true, ...o } });
+// Exchanges: one orb from each side, crossing over.
+const swap = rgb => [{ at: 0.05, ...toFoe('orb', rgb) }, { at: 0.05, ...fromFoe('orb', rgb) }, { at: 0.36, rings: { colors: [W, `rgb(${rgb.join(',')})`], r: 26 } }];
+const takes = rgb => [{ at: 0.05, ...fromFoe('orb', rgb) }, { at: 0.36, rings: { colors: [W, `rgb(${rgb.join(',')})`], r: 26 }, where: 'user' }];
 const wall = (colors, o = {}) => [{ at: 0.08, wall: { colors, life: 0.9, ...o } }];
-const powder = (colors, kind) => [{ at: 0.05, breath: { colors, dur: 0.3, spread: 0.25, size: [2, 3], rate: 90 } }, { at: 0.35, burst: { colors, n: 22, up: 30 } }, ...(kind ? [ic(0.4, kind, { n: 2, spread: 16 })] : [])];
+const guard = (colors, o = {}) => [{ at: 0.02, wall: { colors, guard: true, ...o } }];
+const powder = (colors, kind, o = {}) => [{ at: 0.05, breath: { colors, dur: 0.3, spread: 0.25, size: [2, 3], rate: 90, ...o } }, { at: 0.35, burst: { colors, n: 18, up: o.up ?? 30 } }, ...(kind ? [ic(0.4, kind)] : [])];
+// Sound: arcs of sound thrown at the foe (a growl, a screech, a metallic grind, a noble roar).
+const sound = (style, rgb, n = 3) => [{ at: 0.03, volleyFx: { style, n, gap: 0.07, dur: 0.25, rgb, scale: 1.2, spread: 6 } }];
 const STATUS_LOOKS = {
-  acupressure: [ic(0.1, 'sparkle', { ...U, n: 4, spread: 26, stagger: 0.07, life: 0.5, rise: 6 })],
-  amnesia: [ic(0.1, 'question', { ...U, n: 3, spread: 22, stagger: 0.12, drift: 10 })],
+  acupressure: [ic(0.1, 'sparkle', { ...U, n: 4, stagger: 0.07, life: 0.5 })],
+  amnesia: [ic(0.1, 'question', { ...U, n: 3, stagger: 0.12 })],
   aquaRing: [{ at: 0.05, vortex: { life: 0.9, ...FUNNEL.water, r0: 20, r: 30, bands: 3 }, where: 'user' }],
-  aromatherapy: [{ at: 0.05, burst: { colors: [W, '#ffe0f0', '#9fffc8'], n: 24, up: 60 }, where: 'user' }, ic(0.1, 'sparkle', { ...U, n: 3, spread: 30, color: '#ffd0ec' })],
-  attract: [{ at: 0.05, trail: { kind: 'heart', n: 4, travel: 0.25 } }, ic(0.3, 'heart', { ...T, n: 3, spread: 24, stagger: 0.06 })],
-  auroraVeil: wall(['#2a4a6a', '#9ff0e0', '#d8b0ff']),
-  autotomize: [{ at: 0.05, fx: 'metal', where: 'user', afterimage: { n: 3, color: '#c8d0e0' } }, { at: 0.12, burst: { colors: ['#dfe7f2', '#8f9db2'], n: 14, up: 40 }, where: 'user' }],
-  babyDollEyes: [ic(0.05, 'sparkle', { ...U, n: 2, spread: 12, life: 0.5 }), ic(0.25, 'heart', { ...T, n: 2, spread: 16 })],
-  banefulBunker: [{ at: 0.02, dome: { r: 34, rgb: [170, 70, 190], life: 0.6 }, where: 'user' }, { at: 0.05, toss: { n: 0 } }, { at: 0.05, fx: 'sludge', where: 'user' }],
+  aromatherapy: [{ at: 0.05, fling: { r: 60, n: 18, colors: ['#ffd0e8', '#ffffff', '#9fffc8'] }, where: 'user' }, ic(0.1, 'sparkle', { ...U, n: 2, color: '#ffd0ec' })],
+  attract: [{ at: 0.05, trail: { kind: 'heart', n: 4, travel: 0.2 } }, ic(0.3, 'heart', { ...T, n: 2, stagger: 0.06 })],
+  auroraVeil: [{ at: 0.05, aurora: { life: 0.9 } }],
+  autotomize: [{ at: 0.05, fx: 'metal', where: 'user' }, { at: 0.08, burst: { colors: ['#dfe7f2', '#8f9db2', '#3a4250'], n: 14, up: 20 }, where: 'user' }],
+  babyDollEyes: [ic(0.05, 'sparkle', { ...U, n: 2, life: 0.5 }), ic(0.25, 'down', { ...T })],
+  banefulBunker: [{ at: 0.02, dome: { r: 30, rgb: [110, 40, 130], life: 0.5 }, where: 'user' }, { at: 0.04, spikes: { n: 8, style: 'dark', ring: true, life: 0.5 }, where: 'user' }, { at: 0.05, fx: 'sludge', where: 'user' }],
   barrier: wall(['#4a1a4a', '#ffb0e0', W], { hex: true }),
-  batonPass: [ic(0.05, 'baton', { ...U, rise: 30, life: 0.7 }), { at: 0.15, afterimage: { n: 2, color: '#ff8ad0' } }],
-  bellyDrum: [0.05, 0.2, 0.35].map(at => ({ at, rings: { colors: [W, '#ffd0b0', '#c8402c'], r: 34 }, where: 'user' })),
-  block: wall(['#5a2a08', '#ffb070', W], { on: 'target', cross: true, hex: false }),
-  captivate: [ic(0.2, 'heart', { ...T, n: 3, spread: 22, stagger: 0.06 })],
-  charm: [ic(0.05, 'sparkle', { ...U, life: 0.4 }), ic(0.2, 'heart', { ...T, n: 3, spread: 22, stagger: 0.06 })],
+  batonPass: [ic(0.05, 'baton', { ...U, life: 0.7 }), { at: 0.15, afterimage: { n: 2, color: '#ff8ad0' } }],
+  bellyDrum: [...[0, 0.1, 0.2].map(at => ({ at, rings: { colors: [W, '#ffd0b0', '#c8402c'], r: 34 }, where: 'user' })), { at: 0.05, burst: { colors: ['#ff6a5a', '#c8202a'], n: 8, up: 40 }, where: 'user' }],
+  block: [{ at: 0.1, wall: { on: 'target', shape: 'x', colors: ['#5a0a0a', '#ff4a3a', W], life: 0.8 } }],
+  captivate: [ic(0.2, 'heart', { ...T, n: 2, stagger: 0.06 })],
+  charm: [ic(0.05, 'sparkle', { ...U, life: 0.4 }), ic(0.2, 'down', { ...T, color: '#ff8ac0' })],
   chillyReception: [ic(0.02, 'sweat', { ...U, life: 0.6 }), { at: 0.25, fx: 'ice', where: 'user' }, { at: 0.3, rings: { colors: [W, '#bfe8ff'], r: 70 }, where: 'user' }],
-  coil: [{ at: 0.05, coil: { ...U, colors: ['#2a0a2a', '#c060d0', '#f0c0ff'], n: 3, life: 0.6 } }],
-  confide: [ic(0.15, 'whisper', { ...T, life: 0.8, rise: 8 })],
-  confuseRay: [{ at: 0.05, beam: { colors: ['#6a3a8a', '#e0c8ff', W], width: 5, life: 0.3 } }, ic(0.3, 'swirl', { ...T, n: 2, spread: 16, color: '#e0c8ff' })],
-  corrosiveGas: [{ at: 0.05, burst: { colors: ['#e0ffa0', '#a0c040', '#6a3a8a'], n: 40, up: 30 }, where: 'user' }, { at: 0.1, rings: { colors: ['#a0c040'], r: 90 }, where: 'user' }],
-  cosmicPower: [{ at: 0.02, meteors: { n: 3, style: 'star', spread: 12, dur: 0.4, rgb: [255, 240, 150] }, where: 'user' }, ic(0.1, 'star', { ...U, n: 3, spread: 30, color: '#c8b0ff' })],
-  cottonSpore: powder([W, W, '#e8f0d8'], 'cotton'),
-  defendOrder: [{ at: 0.05, toss: { n: 0 } }, ic(0.05, 'gear', { ...U, n: 0 }), { at: 0.05, orbit: { colors: ['#f6c21c', '#5a3a10'], until: 0.5, r: 26 } }, ic(0.1, 'star', { ...U, n: 3, spread: 30, color: '#f6c21c' })],
-  defenseCurl: [{ at: 0.05, dome: { r: 24, rgb: [240, 230, 200], life: 0.5 }, where: 'user' }],
-  detect: [ic(0.02, 'sparkle', { ...U, life: 0.35, rise: 2 }), { at: 0.04, dome: { r: 30, rgb: [255, 200, 150], life: 0.4 }, where: 'user' }],
+  coil: [{ at: 0.05, coil: { ...U, colors: ['#2a0a2a', '#c060d0', '#f0c0ff'], n: 2, life: 0.5 } }],
+  confide: [ic(0.15, 'whisper', { ...T, life: 0.8 })],
+  confuseRay: [{ at: 0.05, beam: { colors: ['#6a3a8a', '#e0c8ff', W], width: 5, life: 0.3 } }, ic(0.3, 'swirl', { ...T, color: '#e0c8ff' })],
+  corrosiveGas: [{ at: 0.05, fx: 'gas', n: 14, spread: 70, colors: ['#e0ffa0', '#a0c040'], dark: '#4a2a5a', where: 'user' }],
+  cosmicPower: [{ at: 0, gather: { colors: [W, '#fff0a0', '#c8b0ff'], radius: 40, rate: 60 } }, ic(0.15, 'star', { ...U, n: 2, color: '#c8b0ff' })],
+  cottonGuard: [ic(0.05, 'cotton', { ...U, n: 4, stagger: 0.05, rise: 4 })],
+  cottonSpore: powder([W, '#d8d8c8', '#8a8a7a'], 'cotton'),
+  defendOrder: [{ at: 0.05, orbit: { colors: ['#f6c21c', '#5a3a10'], until: 0.5, r: 26 } }, { at: 0.05, swarm: { on: 'user', n: 10, color: '#5a3a10', wing: '#f6c21c', life: 0.6 } }],
+  defenseCurl: [{ at: 0, anim: 'Rotate' }, { at: 0.05, rings: { colors: ['#a08a60', '#f0e6c8'], r: 34, shrink: true }, where: 'user' }],
+  destinyBond: [{ at: 0.05, tether: { rgb: [120, 80, 180], life: 0.6 } }, ic(0.1, 'ghost', { ...U })],
+  detect: [ic(0.02, 'sparkle', { ...U, life: 0.35 }), { at: 0.04, glow: { rgb: [255, 200, 150], r: 26 } }],
   disable: [ic(0.2, 'lock', { ...T, life: 0.8 })],
-  eerieImpulse: [{ at: 0.05, trail: { kind: 'swirl', n: 4, color: '#fff27a', travel: 0.2 } }, { at: 0.25, rings: { colors: ['#fff27a', '#6a5aa8'], r: 30 } }],
+  eerieImpulse: [{ at: 0.05, ...toFoe('bolt', [255, 242, 122], { scale: 0.8 }) }, { at: 0.3, rings: { colors: ['#fff27a', '#6a5aa8'], r: 30 }, fx: 'sparks', n: 10 }],
   electrify: [{ at: 0.15, fx: 'sparks', n: 18 }, ic(0.2, 'exclaim', { ...T, color: '#fff27a' })],
-  endure: [ic(0.05, 'sweat', { ...U, life: 0.6 }), { at: 0.1, glow: { rgb: [255, 220, 150], r: 30 } }],
-  entrainment: [{ at: 0, anim: 'Rotate' }, ic(0.05, 'note', { ...U, n: 3, spread: 26, stagger: 0.1 }), ic(0.3, 'note', { ...T, n: 2, spread: 20 })],
+  encore: [ic(0.05, 'clap', { ...U, life: 0.6, bob: 2 }), ic(0.25, 'note', { ...T })],
+  endure: [ic(0.05, 'sweat', { ...U, life: 0.6 }), { at: 0.08, glow: { rgb: [255, 130, 60], r: 26, life: 0.25 } }, { at: 0.3, glow: { rgb: [255, 130, 60], r: 26, life: 0.25 } }],
+  entrainment: [{ at: 0, anim: 'Rotate' }, { at: 0.05, trail: { kind: 'note', n: 4, color: '#ffe066', travel: 0.2 } }, ic(0.3, 'note', { ...T, n: 2, bob: 3 })],
   fairyLock: [ic(0.1, 'lock', { ...U, color: '#ff9ad0' }), { at: 0.15, rings: { colors: [W, '#ffb0d8'], r: 100 }, where: 'user' }],
-  fakeTears: [ic(0.05, 'tear', { ...U, n: 2, spread: 10, rise: -12 })],
-  featherDance: [{ at: 0, anim: 'Rotate' }, { at: 0.15, fx: 'feathers', n: 18 }, ic(0.2, 'feather', { ...T, n: 3, spread: 26, rise: -14 })],
-  flatter: [ic(0.1, 'sparkle', { ...T, n: 2, spread: 20 }), ic(0.2, 'note', { ...T, color: '#ffd0ec' })],
-  foresight: [ic(0.1, 'eye', { ...T, color: '#3a8ae8' })], odorSleuth: [ic(0.1, 'question', { ...T })],
-  forestsCurse: [{ at: 0.15, spikes: { n: 4, style: 'vine', spread: 14, life: 0.8 }, fx: 'wisps', n: 10 }],
-  gastroAcid: [{ at: 0.05, volleyFx: { style: 'drop', n: 2, dur: 0.3, rgb: [170, 230, 90], spread: 6 } }, { at: 0.35, fx: 'sludge', n: 14 }],
+  fakeTears: [ic(0.05, 'tear', { ...U, n: 2, rise: -10 })],
+  featherDance: [{ at: 0, anim: 'Rotate' }, { at: 0.15, fx: 'feathers', n: 14 }, ic(0.2, 'feather', { ...T, n: 2, rise: -12 })],
+  flatter: [ic(0.1, 'sparkle', { ...T }), ic(0.2, 'swirl', { ...T })],
+  foresight: [ic(0.1, 'eye', { ...T, color: '#3a8ae8' })],
+  odorSleuth: [{ at: 0.1, siphon: { from: 'target', n: 10, colors: [W, '#e8e0d0', '#a89a80'] } }],
+  forestsCurse: [{ at: 0.15, spikes: { n: 6, style: 'vine', ring: true, life: 0.6 }, glow: { at: 'spot', rgb: [98, 185, 71], r: 30, life: 0.4 } }],
+  gastroAcid: [{ at: 0.05, volleyFx: { style: 'drop', n: 2, dur: 0.3, rgb: [170, 230, 90], spread: 6 } }, { at: 0.35, fx: 'sludge', n: 10 }, ic(0.4, 'bubble', { ...T, n: 2, color: '#a0e050' })],
   geomancyAtk: [{ at: 0.05, burst: { colors: ['#ff7ad0', '#9fffe0', '#fff27a', '#a060ff'], n: 30, up: 160 }, where: 'user' }],
-  glare: [ic(0.02, 'eye', { ...U, n: 2, spread: 10, color: '#ffd04a', life: 0.5, rise: 4 })],
-  grassWhistle: [{ at: 0.05, trail: { kind: 'note', n: 5, color: '#9fe86a', travel: 0.3 } }],
-  gravity: [{ at: 0.05, dim: { alpha: 0.2, rgb: '40,20,60', life: 0.6 } }, { at: 0.1, meteors: { n: 6, style: 'orb', spread: 80, dur: 0.3, rgb: [200, 160, 255] }, where: 'user' }],
-  growl: [{ at: 0.05, trail: { kind: 'note', n: 3, color: '#f0f0d8', travel: 0.2 } }, { at: 0.1, rings: { colors: [W, '#f0f0d8'], r: 40 }, where: 'user' }],
-  grudge: [{ at: 0.05, fx: 'wisps', n: 12, where: 'user' }, ic(0.1, 'anger', { ...U, color: '#b08aff' })],
-  guardSplit: swap('#ffb46a'), guardSwap: swap('#ffb46a'), heartSwap: swap('#ff8ad0'), powerSplit: swap('#ff7a5a'), powerSwap: swap('#ff7a5a'),
-  speedSwap: swap('#9fe8ff'), skillSwap: swap('#ffe066'), psychUp: swap('#ff8ad0'), psychoShift: swap('#c8a0ff'), rolePlay: swap('#ffe066'),
+  glare: [ic(0.02, 'eye', { ...U, color: '#ffd04a', scale: 2, life: 0.5 }), { at: 0.1, beam: { colors: ['#8a6a00', '#ffe066', W], width: 3, life: 0.25 } }],
+  grassWhistle: [{ at: 0.05, trail: { kind: 'note', n: 5, color: '#9fe86a', travel: 0.3 } }, ic(0.35, 'zzz', { ...T })],
+  gravity: [ic(0.05, 'arrowDown', { ...U, n: 4, rise: -14, stagger: 0.05 }), { at: 0.1, rings: { colors: ['#c8a0ff', '#4a2a6a'], r: 70, shrink: true }, where: 'user' }],
+  growl: sound('soundArc', [240, 240, 216]),
+  growth: [ic(0.05, 'leaf', { ...U, n: 4, stagger: 0.06, rise: 18 })],
+  grudge: [{ at: 0.05, fx: 'wisps', n: 12, where: 'user' }, ic(0.1, 'ghost', { ...U, color: '#b08aff' })],
+  guardSplit: swap([255, 180, 106]), guardSwap: swap([255, 180, 106]), heartSwap: swap([255, 138, 208]), powerSplit: swap([255, 122, 90]), powerSwap: swap([255, 122, 90]),
+  speedSwap: swap([159, 232, 255]), skillSwap: swap([255, 224, 102]), trick: swap([200, 154, 88]), switcheroo: swap([200, 154, 88]),
+  psychUp: takes([255, 138, 208]), rolePlay: takes([255, 224, 102]),
+  psychoShift: [{ at: 0.05, ...toFoe('orb', [200, 160, 255]) }],
   powerTrick: [{ at: 0.05, orbit: { colors: [W, '#ff7a5a', '#ffb46a'], until: 0.45, r: 22 } }],
   harden: [{ at: 0.05, fx: 'metal', where: 'user' }, { at: 0.08, glow: { rgb: [230, 230, 240], r: 28 } }],
-  haze: [{ at: 0.05, burst: { colors: ['#3a3a4a', '#6a6a7a', '#9aa0b0'], n: 50, up: 30 }, where: 'user' }, { at: 0.1, rings: { colors: ['#6a6a7a'], r: 100 }, where: 'user' }],
+  haze: [{ at: 0.05, fx: 'gas', n: 22, spread: 110, colors: ['#c8ccd8', '#9aa0b0'], dark: '#4a4a5a', where: 'user' }],
   healBell: [ic(0.05, 'bell', { ...U, life: 0.8, bob: 3 }), { at: 0.15, rings: { colors: [W, '#ffe680'], r: 50 }, where: 'user' }, { at: 0.3, rings: { colors: ['#fff6b0'], r: 70 }, where: 'user' }],
-  honeClaws: [{ at: 0.05, slash: { colors: [W, '#c8a0ff'], n: 2, radius: 16 }, where: 'user' }, ic(0.1, 'sparkle', { ...U, n: 2, spread: 16, life: 0.4 })],
-  howl: [0.05, 0.18].map(at => ({ at, rings: { colors: [W, '#f0f0d8'], r: 50 }, where: 'user' })),
+  honeClaws: [{ at: 0.05, slash: { colors: [W, '#c8a0ff'], n: 2, radius: 16 }, where: 'user' }, ic(0.1, 'sparkle', { ...U, n: 2, life: 0.4 })],
+  howl: [{ at: 0.02, anim: 'Roar' }, { at: 0.05, rings: { colors: [W, '#f0f0d8'], r: 44 }, where: 'user' }, ic(0.1, 'up', { ...U })],
   hypnosis: [{ at: 0.05, trail: { kind: 'swirl', n: 4, color: '#ffb0e0', travel: 0.25 } }, ic(0.35, 'zzz', { ...T })],
   imprison: [ic(0.1, 'lock', { ...T }), ic(0.1, 'lock', { ...U })],
-  ingrain: [{ at: 0.05, spikes: { n: 5, style: 'vine', spread: 18, life: 0.9 }, where: 'user' }],
-  kingsShield: wall(['#3a2408', '#ffd04a', W], { hex: false, cross: false, h: 40 }),
-  laserFocus: [ic(0.1, 'reticle', { ...T, life: 0.8, rise: 4 })],
+  ingrain: [{ at: 0.05, spikes: { n: 6, style: 'vine', ring: true, life: 0.9 }, where: 'user' }],
+  kingsShield: guard(['#3a2408', '#ffd04a', W], { shape: 'shield' }),
+  laserFocus: [ic(0.1, 'reticle', { ...T, life: 0.8 })],
   leechSeed: [{ at: 0.05, toss: { n: 3, style: 'seed', rgb: [200, 160, 80], spread: 10, scale: 1 } }, { at: 0.35, spikes: { n: 3, style: 'vine', spread: 10, life: 0.6 } }],
-  leer: [ic(0.02, 'eye', { ...U, n: 2, spread: 10, life: 0.5, rise: 4 })],
+  leer: [ic(0.02, 'eye', { ...U, life: 0.5 }), { at: 0.08, beam: { colors: ['#6a1a1a', '#ff7a7a', W], width: 2, life: 0.2 } }],
   lightScreen: wall(['#5a4a08', '#ffe680', W]), reflect: wall(['#5a2a08', '#ffb46a', W]),
-  lovelyKiss: [{ at: 0.05, trail: { kind: 'heart', n: 3, travel: 0.2 } }, ic(0.35, 'zzz', { ...T })],
-  luckyChant: [ic(0.05, 'star', { ...U, n: 3, spread: 26, rise: 40, stagger: 0.1 })],
-  lunarBlessing: [ic(0.05, 'moon', { ...U, z: 20, life: 0.9, rise: 10 }), { at: 0.2, burst: { colors: [W, '#fff2b0', '#c8b0ff'], n: 16, up: 120 }, where: 'user' }],
-  lunarDance: [{ at: 0, anim: 'Rotate' }, ic(0.05, 'moon', { ...U, z: 20, life: 0.9 }), ic(0.15, 'sparkle', { ...U, n: 3, spread: 30 })],
-  magicCoat: wall(['#4a1a4a', '#ff8ad0', W], { h: 40 }),
+  lovelyKiss: [{ at: 0.05, trail: { kind: 'kiss', n: 3, travel: 0.2 } }, ic(0.35, 'zzz', { ...T })],
+  luckyChant: [ic(0.05, 'clover', { ...U, n: 3, stagger: 0.1 })],
+  lunarBlessing: [ic(0.05, 'moon', { ...U, life: 0.9 }), { at: 0.2, burst: { colors: [W, '#fff2b0', '#c8b0ff'], n: 16, up: 120 }, where: 'user' }],
+  lunarDance: [{ at: 0, anim: 'Rotate' }, ic(0.05, 'moon', { ...U, life: 0.9 }), ic(0.15, 'sparkle', { ...U, n: 2 })],
+  magicCoat: [{ at: 0.05, rings: { colors: [W, '#ff8ad0', '#4a1a4a'], r: 30 }, where: 'user' }, ic(0.08, 'sparkle', { ...U, n: 2, color: '#ffd0ec' })],
   magicPowder: powder([W, '#e0b0ff', '#a060d0']),
-  magicRoom: [{ at: 0.1, rings: { colors: [W, '#9fd8ff', '#c8a0ff'], r: 110 }, where: 'user' }, { at: 0.3, rings: { colors: ['#9fd8ff'], r: 140 }, where: 'user' }],
-  wonderRoom: [{ at: 0.1, rings: { colors: [W, '#ffe066', '#ff8ad0'], r: 110 }, where: 'user' }, { at: 0.3, rings: { colors: ['#ffe066'], r: 140 }, where: 'user' }],
-  meanLook: [ic(0.02, 'eye', { ...U, n: 2, spread: 10, color: '#6a3a8a', life: 0.5 }), { at: 0.25, rings: { colors: ['#6a3a8a', '#2a1838'], r: 30 } }],
-  memento: [{ at: 0.05, fx: 'wisps', n: 16, where: 'user' }, { at: 0.15, burst: { colors: ['#6a5a7a', '#2a1f30'], n: 20, up: 40 }, where: 'user' }],
-  metalSound: [{ at: 0.05, trail: { kind: 'note', n: 4, color: '#c8d0e0', travel: 0.2 } }, { at: 0.2, rings: { colors: ['#c8d0e0', '#6a7488'], r: 34 } }, { at: 0.3, rings: { colors: ['#9aa8bc'], r: 46 } }],
-  metronome: [ic(0.02, 'hand', { ...U, life: 0.6, bob: 4 }), { at: 0.3, burst: { colors: ['#ff7ad0', '#60e0ff', '#fff27a', '#9fe86a'], n: 20, up: 120 }, where: 'user' }],
-  mimic: [ic(0.1, 'sparkle', { ...U, n: 2, spread: 16 }), { at: 0.1, afterimage: { n: 1, color: '#ffffff' } }], sketch: [ic(0.1, 'sparkle', { ...U, n: 3, spread: 18 })],
-  mist: [{ at: 0.05, burst: { colors: [W, '#f0f6ff', '#d8e6f0'], n: 46, up: 24 }, where: 'user' }],
-  moonlight: [ic(0.02, 'moon', { ...U, z: 24, life: 0.8, rise: 6 })], morningSun: [ic(0.02, 'sun', { ...U, z: 24, life: 0.8, rise: 6 })], synthesis: [ic(0.02, 'sun', { ...U, z: 24, life: 0.7, rise: 6, color: '#c8ff8a' })],
-  nobleRoar: [{ at: 0.02, anim: 'Roar' }, ...[0.05, 0.15, 0.25].map(at => ({ at, rings: { colors: [W, '#ffe066'], r: 50 + at * 120 }, where: 'user' }))],
-  obstruct: wall(['#140c1c', '#6a3a8a', '#c8a0ff'], { cross: true, hex: false }),
-  octolock: [{ at: 0.2, coil: { ...T, colors: ['#3a0a0a', '#c8402c', '#ffb0a0'], n: 3, life: 0.9 } }],
+  magicRoom: [{ at: 0.1, room: { colors: ['#1a3a5a', '#9fd8ff'] } }],
+  wonderRoom: [{ at: 0.1, room: { colors: ['#5a4a08', '#ffe066'] } }],
+  trickRoom: [{ at: 0.1, room: { colors: ['#4a1a4a', '#ff8ad0'], grid: true } }],
+  meanLook: [{ at: 0.02, glow: { rgb: [106, 58, 138], r: 24 } }, ic(0.25, 'eye', { ...T, n: 2, color: '#6a3a8a' })],
+  memento: [{ at: 0.05, fx: 'wisps', n: 16, where: 'user' }, { at: 0.1, ...toFoe('shadow', [90, 70, 110], { scale: 1.2 }) }],
+  metalSound: sound('soundJag', [200, 208, 224]),
+  metronome: [ic(0.02, 'finger', { ...U, life: 0.6, bob: 3 }), { at: 0.3, burst: { colors: ['#ff7ad0', '#60e0ff', '#fff27a', '#9fe86a'], n: 20, up: 120 }, where: 'user' }],
+  mimic: [{ at: 0.05, ...fromFoe('shade', [255, 255, 255], { scale: 1.2 }) }],
+  sketch: [{ at: 0.05, siphon: { from: 'target', n: 12, colors: ['#ff7ad0', '#60e0ff', '#fff27a'] } }],
+  milkDrink: [ic(0.05, 'milk', { ...U, life: 0.7 })], softBoiled: [ic(0.05, 'egg', { ...U, life: 0.7 })],
+  mist: [{ at: 0.05, fx: 'gas', n: 16, spread: 40, colors: ['#e8f0f8', '#b8c8d8'], dark: '#5a6a7a', where: 'user' }],
+  moonlight: [ic(0.02, 'moon', { ...U, life: 0.8 })], morningSun: [ic(0.02, 'sun', { ...U, life: 0.8 })], synthesis: [ic(0.02, 'sun', { ...U, life: 0.7, color: '#c8ff8a' })],
+  nobleRoar: [{ at: 0.02, anim: 'Roar' }, ...sound('soundArc', [255, 224, 102])],
+  obstruct: guard(['#140c1c', '#6a3a8a', '#c8a0ff'], { shape: 'x' }),
+  octolock: [{ at: 0.2, coil: { ...T, colors: ['#3a0a0a', '#c8402c', '#ffb0a0'], n: 2, life: 0.6, dots: '#ffd0c0' } }],
   partingShot: [ic(0.02, 'anger', { ...U, life: 0.5 }), ic(0.15, 'anger', { ...T }), { at: 0.25, afterimage: { n: 3, color: '#7a5a9a' } }],
-  perishSong: [ic(0.05, 'note', { ...U, n: 4, spread: 40, color: '#8a6aaa', stagger: 0.1 }), ic(0.3, 'skull', { ...T })],
-  playNice: [ic(0.2, 'heart', { ...T, n: 2, spread: 16 }), ic(0.25, 'sparkle', { ...T })],
-  poisonGas: powder(['#e0a0f0', '#a040a0', '#5a1f5a']), poisonPowder: powder(['#f0c0ff', '#c060d0', '#7a2a8a']),
-  stunSpore: powder(['#fff6b0', '#f0d040', '#b89a10']), sleepPowder: powder([W, '#d8ffb0', '#7ac050'], 'zzz'), spore: powder([W, '#f0e0c0', '#c8a070'], 'zzz'),
-  purify: [{ at: 0.1, fx: 'glitter', n: 16 }, ic(0.15, 'sparkle', { ...T, n: 2, spread: 16 })], refresh: [{ at: 0.1, fx: 'glitter', n: 14, where: 'user' }],
-  quickGuard: wall(['#5a2a08', '#ff9a5a', W], { hex: false, h: 28 }),
-  rest: [ic(0.1, 'zzz', { ...U, n: 3, spread: 12, stagger: 0.15, drift: 10, life: 1 })], sleepTalk: [ic(0.05, 'zzz', { ...U, n: 2, spread: 10, stagger: 0.15 })],
-  safeguard: [{ at: 0.05, dome: { r: 44, rgb: [150, 230, 170], life: 0.8 }, where: 'user' }],
-  scaryFace: [ic(0.02, 'anger', { ...U, life: 0.5 }), ic(0.02, 'eye', { ...U, n: 2, spread: 10, life: 0.5, rise: 4 })],
-  screech: [{ at: 0.02, anim: 'Roar' }, { at: 0.05, trail: { kind: 'exclaim', n: 4, color: '#ffffff', travel: 0.2 } }, { at: 0.2, rings: { colors: [W, '#f0f0d8'], r: 34 } }],
-  shiftGear: [ic(0.02, 'gear', { ...U, n: 2, spread: 14, life: 0.8, rise: 6 })],
-  shoreUp: [{ at: 0.02, vortex: { life: 0.8, ...FUNNEL.sand, r0: 18, r: 34, height: 30 }, where: 'user' }],
-  silkTrap: [{ at: 0.05, web: { ...U, colors: ['#3a3a4a', '#ffffff'], r: 26, life: 0.8 } }],
+  perishSong: [ic(0.05, 'note', { ...U, n: 4, color: '#8a6aaa', stagger: 0.1 }), ic(0.3, 'skull', { ...T })],
+  playNice: [ic(0.2, 'hand', { ...T, bob: 2 }), ic(0.25, 'sparkle', { ...T })],
+  poisonGas: [{ at: 0.05, breath: { colors: ['#e0a0f0', '#a040a0', '#5a1f5a'], dur: 0.3, spread: 0.25, rate: 70 } }, { at: 0.35, fx: 'gas', n: 10, colors: ['#e0a0f0', '#a040a0'], dark: '#3a0a3a' }],
+  poisonPowder: powder(['#f0c0ff', '#c060d0', '#7a2a8a'], null, { up: 10 }),
+  stunSpore: [...powder(['#fff6b0', '#f0d040', '#b89a10']), { at: 0.38, fx: 'sparks', n: 8 }], sleepPowder: powder([W, '#d8ffb0', '#7ac050'], 'zzz'), spore: powder([W, '#f0e0c0', '#c8a070'], 'zzz'),
+  purify: [ic(0.1, 'sparkle', { ...T, n: 3, rise: -12, color: '#ffd0ec' })], refresh: [ic(0.1, 'tear', { ...U, n: 3, rise: -12, color: '#9fd8ff' })],
+  quickGuard: guard(['#5a2a08', '#ff9a5a', W], { hex: false }),
+  rest: [ic(0.1, 'zzz', { ...U, life: 1 })], sleepTalk: [ic(0.05, 'zzz', { ...U })],
+  safeguard: [{ at: 0.05, aurora: { life: 0.8, colors: ['#9fffc8', '#c8ffe0', '#62d08a'] } }],
+  scaryFace: [{ at: 0.05, face: { ...T, life: 0.35, eye: '#ffe066' } }],
+  screech: [{ at: 0.02, anim: 'Roar' }, ...sound('soundJag', [232, 216, 255], 4)],
+  shiftGear: [ic(0.02, 'gear', { ...U, n: 2, life: 0.8 })],
+  shoreUp: [{ at: 0.02, gather: { colors: ['#fff0c8', '#d8b070', '#8a6630'], radius: 40, rate: 70 } }, { at: 0.3, fx: 'dust', n: 10, where: 'user' }],
+  silkTrap: [{ at: 0.05, web: { ...U, colors: ['#3a3a4a', '#ffffff'], r: 30, life: 0.6, layer: 'ground' } }],
   simpleBeam: [{ at: 0.05, beam: { colors: ['#a8a878', '#f0f0d8', W], width: 5, life: 0.3 } }, { at: 0.3, rings: { colors: [W, '#f0f0d8'], r: 30 } }],
-  sing: [{ at: 0.05, trail: { kind: 'note', n: 6, color: '#ffd0ec', travel: 0.35 } }, ic(0.4, 'zzz', { ...T })],
+  sing: [{ at: 0.05, trail: { kind: 'note', n: 6, color: '#ffd0ec', travel: 0.3 } }, ic(0.4, 'zzz', { ...T })],
   spicyExtract: [{ at: 0.15, burst: { colors: ['#ffd070', '#ff5a2a', '#a0180a'], n: 24, up: 90 } }, ic(0.15, 'chili', { ...T })],
-  spikyShield: [{ at: 0.02, dome: { r: 32, rgb: [120, 200, 80], life: 0.6 }, where: 'user' }, { at: 0.05, spikes: { n: 6, style: 'vine', spread: 22, life: 0.6 }, where: 'user' }],
+  spikyShield: [{ at: 0.02, dome: { r: 30, rgb: [120, 200, 80], life: 0.5 }, where: 'user' }, { at: 0.04, spikes: { n: 8, style: 'vine', ring: true, life: 0.5 }, where: 'user' }],
   spite: [{ at: 0.15, fx: 'wisps', n: 12 }, ic(0.2, 'anger', { ...T, color: '#b08aff' })],
-  stickyWeb: [{ at: 0.3, web: { on: 'spot', colors: ['#3a3a4a', '#ffffff'], r: 30, life: 1.2, layer: 'ground', z: 0 } }],
-  stockpile: [{ at: 0.05, glow: { rgb: [240, 220, 200], r: 30 } }, { at: 0.1, rings: { colors: [W, '#f0e0d0'], r: 26 }, where: 'user' }, { at: 0.25, rings: { colors: [W, '#f0e0d0'], r: 34 }, where: 'user' }],
-  strengthSap: [{ at: 0.1, siphon: { n: 16, colors: [W, '#c8ff8a', '#3f9a3a'] } }],
-  stringShot: [{ at: 0.05, tether: { rgb: [240, 240, 240], life: 0.5 } }, { at: 0.25, web: { ...T, colors: ['#3a3a4a', '#ffffff'], r: 22, life: 0.8 } }],
-  toxicThread: [{ at: 0.05, tether: { rgb: [190, 90, 210], life: 0.5 } }, { at: 0.25, web: { ...T, colors: ['#2a0a2a', '#c060d0'], r: 22, life: 0.8 } }],
+  stickyWeb: [{ at: 0.3, web: { on: 'ground', colors: ['#3a3a4a', '#ffffff'], r: 30, life: 1, layer: 'ground' } }],
+  stockpile: [{ at: 0.05, orb: { style: 'orb', life: 0.35, rgb: [240, 200, 220], scale: 1 } }, { at: 0.1, rings: { colors: [W, '#f0e0d0'], r: 26 }, where: 'user' }],
+  strengthSap: [{ at: 0.1, siphon: { from: 'target', n: 16, colors: [W, '#c8ff8a', '#3f9a3a'] } }],
+  stringShot: [{ at: 0.05, tether: { rgb: [240, 240, 240], life: 0.4 } }, { at: 0.25, web: { ...T, colors: ['#3a3a4a', '#ffffff'], r: 18, life: 0.5 } }],
+  toxicThread: [{ at: 0.05, tether: { rgb: [190, 90, 210], life: 0.4 } }, { at: 0.25, web: { ...T, colors: ['#2a0a2a', '#c060d0'], r: 18, life: 0.5 } }],
   stuffCheeks: [ic(0.02, 'berry', { ...U, life: 0.6 }), { at: 0.3, rings: { colors: [W, '#ffb0a0'], r: 30 }, where: 'user' }],
-  supersonic: [{ at: 0.05, trail: { kind: 'swirl', n: 4, color: '#f0f0d8', travel: 0.2 } }, ic(0.3, 'swirl', { ...T, n: 2, spread: 16 })],
-  swagger: [ic(0.1, 'anger', { ...T }), ic(0.2, 'swirl', { ...T })], torment: [ic(0.1, 'anger', { ...T, n: 2, spread: 16, stagger: 0.12 })],
-  swallow: [{ at: 0.05, rings: { colors: [W, '#9fffc8'], r: 26 }, where: 'user' }, ic(0.1, 'sparkle', { ...U, color: '#9fffc8' })],
-  sweetKiss: [ic(0.1, 'heart', { ...T, n: 3, spread: 18, stagger: 0.06 })],
-  tailWhip: [{ at: 0, anim: 'Rotate' }, ic(0.1, 'heart', { ...U, life: 0.5 })],
-  taunt: [ic(0.05, 'anger', { ...T, scale: 1.3 })],
-  tearfulLook: [ic(0.05, 'tear', { ...U, n: 2, spread: 10, rise: -12, life: 0.9 })],
-  teeterDance: [{ at: 0, anim: 'Rotate' }, ic(0.1, 'swirl', { ...U }), ic(0.25, 'swirl', { ...T, n: 2, spread: 16 })],
-  telekinesis: [{ at: 0.1, rings: { colors: [W, '#ff8ad0'], r: 28 } }, ic(0.15, 'sparkle', { ...T, rise: 30 })],
-  tickle: [ic(0.1, 'laugh', { ...T, n: 2, spread: 18, stagger: 0.1 })],
-  topsyTurvy: [ic(0.1, 'swirl', { ...T, n: 3, spread: 22, color: '#c8a0ff' })],
-  transform: [{ at: 0.05, burst: { colors: [W, '#e0c8ff', '#a080d0'], n: 20, up: 80 }, where: 'user' }, ic(0.1, 'sparkle', { ...U, n: 3, spread: 20 })],
-  trickOrTreat: [ic(0.15, 'ghost', { ...T, n: 2, spread: 18 })],
-  venomDrench: [{ at: 0.05, volleyFx: { style: 'drop', n: 3, dur: 0.3, rgb: [180, 70, 200], spread: 10 } }, { at: 0.35, fx: 'sludge', n: 18 }],
+  substitute: [{ at: 0.05, burst: { colors: [W, '#e8c878', '#8a6a30'], n: 14, up: 70 }, where: 'user' }, ic(0.08, 'doll', { ...U, scale: 2, life: 0.7 })],
+  supersonic: [{ at: 0.05, trail: { kind: 'swirl', n: 4, color: '#f0f0d8', travel: 0.2 } }, ic(0.3, 'swirl', { ...T })],
+  swagger: [ic(0.1, 'anger', { ...T }), ic(0.2, 'swirl', { ...T })], torment: [ic(0.1, 'anger', { ...T, n: 2, stagger: 0.12 })],
+  swallow: [{ at: 0.02, gather: { colors: [W, '#ffe0f0', '#f0c0d8'], radius: 30, rate: 50 } }, { at: 0.3, rings: { colors: [W, '#9fffc8'], r: 30 }, where: 'user' }],
+  sweetKiss: [ic(0.1, 'kiss', { ...T }), ic(0.25, 'swirl', { ...T })],
+  tailWhip: [{ at: 0, anim: 'Rotate' }, { at: 0.05, fx: 'wind', n: 8, colors: ['#ffffff', '#f0f0d8'], where: 'user' }, ic(0.2, 'down', { ...T, color: '#6ab0ff' })],
+  taunt: [ic(0.05, 'anger', { ...T, scale: 2 })],
+  tearfulLook: [ic(0.05, 'tear', { ...U, n: 2, rise: -10, life: 0.9 })],
+  teeterDance: [{ at: 0, anim: 'Rotate' }, ic(0.1, 'swirl', { ...U }), ic(0.25, 'swirl', { ...T })],
+  telekinesis: [{ at: 0.1, rings: { colors: [W, '#ff8ad0'], r: 24 } }, ic(0.15, 'up', { ...T, color: '#ff8ad0' })],
+  tickle: [ic(0.1, 'laugh', { ...T, n: 2, stagger: 0.1 })],
+  topsyTurvy: [ic(0.1, 'flip', { ...T })],
+  transform: [{ at: 0.05, afterimage: { n: 1, color: '#ffffff' } }, { at: 0.08, rings: { colors: [W, '#e0c8ff'], r: 34 }, where: 'user' }, ic(0.1, 'sparkle', { ...U, n: 2 })],
+  trickOrTreat: [ic(0.15, 'ghost', { ...T, n: 2 })],
+  venomDrench: [{ at: 0.05, volleyFx: { style: 'drop', n: 3, dur: 0.3, rgb: [180, 70, 200], spread: 10 } }, { at: 0.35, fx: 'sludge', n: 14, mark: 'energy', markRgb: [140, 50, 160], markSize: 24 }],
   willOWisp: [{ at: 0.05, volleyFx: { style: 'spiritFlame', n: 3, dur: 0.35, rgb: [110, 150, 255], spread: 10 } }],
-  withdraw: [{ at: 0.05, dome: { r: 24, rgb: [160, 200, 255], life: 0.5 }, where: 'user' }],
-  workUp: [0.05, 0.2].map(at => ({ at, rings: { colors: [W, '#ff9a5a'], r: 30 + at * 40 }, where: 'user' })),
+  withdraw: [{ at: 0.05, dome: { r: 22, rgb: [160, 200, 255], life: 0.5 }, where: 'user' }],
+  workUp: [{ at: 0.05, rings: { colors: [W, '#ff9a5a'], r: 32 }, where: 'user' }, ic(0.08, 'up', { ...U })],
   worrySeed: [{ at: 0.05, toss: { n: 1, style: 'seed', rgb: [200, 160, 80], spread: 4, scale: 1.2 } }, ic(0.35, 'question', { ...T })],
   yawn: [ic(0.05, 'zzz', { ...U, life: 0.6 }), ic(0.3, 'zzz', { ...T })],
-  tailGlow: [{ at: 0.05, glow: { rgb: [255, 240, 120], r: 30 } }, ic(0.1, 'sparkle', { ...U, n: 2, spread: 16, color: '#fff27a' })],
+  tailGlow: [{ at: 0.05, glow: { rgb: [255, 240, 120], r: 30 } }, ic(0.1, 'sparkle', { ...U, n: 2, color: '#fff27a' })],
 };
-for (const [id, fx] of Object.entries(STATUS_LOOKS)) look(id, { fx: fx.filter(s => !(s.toss && !s.toss.n) && !(s.icons && s.icons.n === 0)) });
+for (const [id, fx] of Object.entries(STATUS_LOOKS)) look(id, { fx });
+
+// Blades of air and water drawn as crescents (not ice crystals); Hidden Power as orbs of its type.
+for (const id of ['airSlash', 'airCutter', 'aquaCutter', 'psychoCut']) if (MOVE_ANIMS[id]?.seq) restyle(id, 'crystal', 'gustCrescent');
+for (const id of ['hiddenPowerElectric', 'hiddenPowerGround', 'hiddenPowerGrass', 'hiddenPowerRock', 'hiddenPowerIce']) if (MOVE_ANIMS[id]?.seq) restyle(id, 'crystal', 'orb');
+// Fling: it throws its held item.
+KEEP_FLIGHT.add('fling');
+MOVE_ANIMS.fling = thrown('bag', [200, 154, 88], { fx: 'dust', n: 8 }, { scale: 1 });
+// Mystical Fire: a magical flame breathed at the foe.
+look('mysticalFire', { windup: [{ at: 0.05, breath: { colors: [W, '#ffb0e0', '#ff5a8a'], dur: 0.3, spread: 0.28 } }] });
+// Explosion, Self-Destruct, Misty Explosion: a blast with a ring of smoke and flying debris (no flash or shake added).
+addSteps('explosion', [{ at: 0.35, fx: 'gas', n: 16, spread: 50, colors: ['#8a8070', '#5a5048'], dark: '#2a2420', where: 'user' }, { at: 0.36, fx: 'debris', n: 20, where: 'user' }]);
+for (const [id, c] of [['selfDestruct', ['#8a8070', '#5a5048']], ['mistyExplosion', ['#ffe0f0', '#ffb0d8']]]) look(id, { windup: [...(MOVE_ANIMS[id]?.windup ?? []), { at: 0.22, fx: 'gas', n: 14, spread: 46, colors: c, dark: '#2a2420', where: 'user' }, { at: 0.22, fx: 'debris', n: 16, where: 'user' }] });
+// Water Spout: water erupts from the user and comes down on the foe.
+{
+  const r = MOVE_ANIMS.waterSpout, hitAt = r.seq.steps.find(st => st.hit).at;
+  look('waterSpout', { seq: { ...r.seq, steps: [...r.seq.steps.map(({ pillar, ...st }) => st), { at: 0.05, geyser: { h: 80, life: 0.5 }, where: 'user' }, { at: hitAt - 0.3, meteors: { n: 5, style: 'drop', spread: 20, dur: 0.3, stagger: 0, rgb: [90, 160, 255], scale: 1.4 } }] } });
+}
+
+// Projectiles that were already their own recipes: the same throw, timing and hit, drawn as what is thrown, with the
+// landing of the move (added at the hit, so it plays where the shot lands). The scale stays: it sets the hitbox.
+const reskin = (id, missile, land) => {
+  const r = MOVE_ANIMS[id], hitAt = r.seq.steps.filter(st => st.hit).at(-1).at;
+  look(id, { seq: { ...r.seq, steps: [...r.seq.steps.map(st => (st.missile ? { ...st, missile: { ...st.missile, ...missile } } : st)), ...(land ? [{ at: hitAt, ...land }] : [])] } });
+};
+// Apple Acid: a glob of acid from tart apples, fizzing on the foe.
+reskin('appleAcid', { style: 'acidGlob', rgb: [168, 224, 80] }, { fx: 'sludge', n: 8 });
+// Matcha Gotcha: a splash of hot matcha, and the drain back into the user.
+reskin('matchaGotcha', { style: 'drop', rgb: [120, 200, 90] }, { fx: 'splash', siphon: { n: 12 } });
+// Ivy Cudgel: Ogerpon's club thrown, vines springing up where it lands.
+reskin('ivyCudgel', { style: 'club', rgb: [138, 90, 42] }, { spikes: { n: 4, style: 'vine', spread: 16 } });
+// Spirit Shackle: an arrow that pins the foe's shadow with stakes.
+reskin('spiritShackle', { style: 'spiritArrow', rgb: [200, 170, 240] }, { spikes: { n: 3, style: 'dark', spread: 10 }, fx: 'wisps', n: 10 });
+// Poltergeist: the foe's own held item hurled at it by the ghost, wisps and ghosts as it strikes.
+reskin('poltergeist', { style: 'bag', rgb: [200, 154, 88] }, { fx: 'wisps', n: 12, icons: { kind: 'ghost', n: 2 } });
+
