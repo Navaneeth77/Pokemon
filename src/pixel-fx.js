@@ -50,7 +50,6 @@ import * as lightningStrike from './vendor/pixelfx/fx/lightning/lightning-strike
 import * as ballLightning from './vendor/pixelfx/fx/lightning/ball-lightning.js';
 import * as electrified from './vendor/pixelfx/fx/lightning/electrified.js';
 import * as chargeUp from './vendor/pixelfx/fx/lightning/charge-up.js';
-import * as iceLance from './vendor/pixelfx/fx/ice/ice-lance.js';
 import * as icicleFall from './vendor/pixelfx/fx/ice/icicle-fall.js';
 import * as quake from './vendor/pixelfx/fx/nature/quake.js';
 import * as curse from './vendor/pixelfx/fx/shadow/curse.js';
@@ -68,7 +67,7 @@ import * as sunburst from './vendor/pixelfx/fx/holy/sunburst.js';
 export const PFX = {
   fireTornado, flamePillar, tornado, blizzardVortex, frostNova, frostBreath, snowflakeBurst, geyser, stormCloud, thunderclap, zapHit,
   leafStorm, rootSnare, healingBloom, acidSplash, poisonCloud, toxicPuddle, heal, healAoe, featherBurst, blessing, divineShield,
-  whirlpool, fireRing, spiritFlame, lightningStrike, ballLightning, electrified, chargeUp, iceLance, icicleFall, quake, curse, graspingHands, blinkOut, swordSlash, spearSweep, spinSlash, daggerFlurry, parry, haste, butterfly, sunburst,
+  whirlpool, fireRing, spiritFlame, lightningStrike, ballLightning, electrified, chargeUp, icicleFall, quake, curse, graspingHands, blinkOut, swordSlash, spearSweep, spinSlash, daggerFlurry, parry, haste, butterfly, sunburst,
   smallExplosion, plasmaExplosion, hammerSmash, clawSwipe, doubleSlash, heavyLanding, charmed, confused, sleep, stunned, rage,
 };
 

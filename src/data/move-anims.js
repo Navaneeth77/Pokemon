@@ -1356,8 +1356,7 @@ R.electroBall = thrown('none', [255, 240, 120], { fx: 'sparks', n: 12 }, { look:
 addTo('thunderWave', 'fx', [{ at: 0.3, ...fx('electrified', { on: 'target', life: 1, palette: PFXP.volt }) }]);
 addTo('nuzzle', 'impact', [{ at: 0, ...fx('electrified', { on: 'target', life: 0.8, palette: PFXP.volt }) }]);
 addTo('charge', 'fx', [{ at: 0.05, ...fx('chargeUp', { on: 'user', bodyless: true, skip: 0.6, life: 1, palette: PFXP.volt, light: 0.3 }) }]);
-// Ice: Ice Shard fires spears of ice (Icicle Spear keeps its own icicles); Icicle Crash drops an icicle that stabs the spot on the hit.
-for (const id of ['iceShard']) R[id] = { ...R[id], seq: { ...R[id].seq, steps: R[id].seq.steps.map(st => (st.missile ? { ...st, missile: { ...st.missile, pfx: { id: 'iceLance', hide: true } } } : st)) } };
+// Ice: (Ice Shard and Icicle Spear keep their own pixel icicles: pixelfx's ice lance looked out of place) Icicle Crash drops an icicle that stabs the spot on the hit.
 seqAdd('icicleCrash', [{ at: 0, ...fx('icicleFall', { on: 'spot', skip: 0.3, life: 1.2 }) }]);
 // Ground: the ground jolts and splits round the user (Bulldoze as it goes out; Earthquake as it lands).
 addTo('bulldoze', 'windup', [{ at: 0.16, ...fx('quake', { on: 'user', life: 0.8, light: 0.15 }) }]);
