@@ -1338,3 +1338,48 @@ self(['aromatherapy'], 'healAoe', { skip: 0.2, opts: { reach: 70 } });
 self(['wish'], 'blessing', { life: 1.1 });
 self(['safeguard'], 'divineShield', { life: 0.9, palette: ['#0e2a24', '#14472f', '#1d6e3a', '#2f9a45', '#5cc654', '#a0e46c', '#dcffb4', '#ffffff'] });
 self(['magicCoat'], 'divineShield', { life: 0.8, palette: PFXP.pink });
+
+// ── pixelfx, second batch ──
+const addTo = (id, key, steps) => { R[id] = { ...R[id], [key]: [...(R[id]?.[key] ?? []), ...steps] }; };
+const seqAdd = (id, steps, drop) => { R[id] = { ...R[id], seq: { ...R[id].seq, steps: [...R[id].seq.steps.map(st => (drop ? drop(st) : st)).filter(Boolean), ...steps] } }; };
+// Water: Whirlpool is a dark vortex of water under the foe.
+seqAdd('whirlpool', [], st => (st.vortex ? { at: st.at, ...fx('whirlpool', { on: 'spot', back: true, life: st.vortex.life }) } : st));
+// Fire: Heat Wave's ring of fire racing out over the ground; Will-O-Wisp's blue ghost fire on the foe it burns.
+R.heatWave = { ...R.heatWave, windup: [{ at: 0, ...fx('fireRing', { on: 'user', skip: 0.1, life: 1, light: 0.25 }) }] };
+addTo('willOWisp', 'fx', [{ at: 0.4, ...fx('spiritFlame', { on: 'target', dx: 24, dy: -4, life: 1 }) }]);
+// Electric: Thunder's bolt slams the spot and arcs race along the cracks (started past pixelfx's darkening of the scene);
+// Electro Ball is a crackling ball of plasma; Thunder Wave and Nuzzle leave current crawling over the foe; Charge
+// gathers a crackling core.
+seqAdd('thunderAtk', [{ at: 0.88, ...fx('lightningStrike', { on: 'spot', skip: 0.78, life: 1, light: 0.3 }) }]);
+KEEP_FLIGHT.add('electroBall');
+R.electroBall = thrown('none', [255, 240, 120], { fx: 'sparks', n: 12 }, { look: { pfx: { id: 'ballLightning', hide: true, palette: PFXP.volt, opts: { sparks: PFXP.voltSparks }, light: 0.3 } } });
+addTo('thunderWave', 'fx', [{ at: 0.3, ...fx('electrified', { on: 'target', life: 1, palette: PFXP.volt }) }]);
+addTo('nuzzle', 'impact', [{ at: 0, ...fx('electrified', { on: 'target', life: 0.8, palette: PFXP.volt }) }]);
+addTo('charge', 'fx', [{ at: 0.05, ...fx('chargeUp', { on: 'user', bodyless: true, skip: 0.6, life: 1, palette: PFXP.volt, light: 0.3 }) }]);
+// Ice: Ice Shard and Icicle Spear fire spears of ice; Icicle Crash drops an icicle that stabs the spot on the hit.
+for (const id of ['iceShard', 'icicleSpear']) R[id] = { ...R[id], seq: { ...R[id].seq, steps: R[id].seq.steps.map(st => (st.missile ? { ...st, missile: { ...st.missile, pfx: { id: 'iceLance', hide: true } } } : st)) } };
+seqAdd('icicleCrash', [{ at: 0, ...fx('icicleFall', { on: 'spot', skip: 0.3, life: 1.2 }) }]);
+// Ground: the ground jolts and splits round the user (Bulldoze as it goes out; Earthquake as it lands).
+addTo('bulldoze', 'windup', [{ at: 0.16, ...fx('quake', { on: 'user', life: 0.8, light: 0.15 }) }]);
+addTo('earthquake', 'impact', [{ at: 0, ...fx('quake', { on: 'user', life: 0.8, light: 0.15 }) }]);
+// Ghost: a Ghost-type's Curse stamps a skull over the foe; Shadow Sneak's shadow hands grab it from below.
+addTo('curse', 'fx', [{ at: 0.1, ...fx('curse', { on: 'target', userType: 'ghost', bodyless: true, skip: 0.3, life: 1.2 }) }]);
+addTo('shadowSneak', 'impact', [{ at: 0, ...fx('graspingHands', { on: 'target', back: true, skip: 0.2, life: 0.9 }) }]);
+// Teleport: the user squeezes into a line of light and pops away.
+addTo('teleport', 'fx', [{ at: 0, ...fx('blinkOut', { on: 'user', bodyless: true, life: 1 }) }]);
+// Blades: Sacred Sword's, Leaf Blade's and Night Slash's cut; Low Sweep's sweep at the shins; Rapid Spin and Spin Out
+// whirl round the user; Fury Attack's flurry of jabs; Counter's parry.
+const blade = (id, palette, o = {}) => addTo(id, 'impact', [{ at: 0, ...fx('swordSlash', { on: 'target', flip: 'aim', center: 22, skip: 0.03, life: 0.6, ...(palette && { palette }), ...o }) }]);
+blade('sacredSword');
+blade('leafBlade', ['#0e2a10', '#1d5018', '#2f7a2a', '#4aa83a', '#7ad050', '#b8f070', '#e8ffd0', '#ffffff']);
+blade('nightSlash', ['#0a0612', '#1a1030', '#2e1a52', '#4a2a7a', '#7a4ab0', '#b08ae0', '#e8d8ff', '#ffffff']);
+addTo('lowSweep', 'impact', [{ at: 0, ...fx('spearSweep', { on: 'target', flip: 'aim', center: 30, skip: 0.06, life: 0.7, palette: PFXP.white }) }]);
+for (const id of ['rapidSpin', 'spinOut']) addTo(id, 'windup', [{ at: 0.05, ...fx('spinSlash', { on: 'user', life: 0.7, palette: PFXP.steel }) }]);
+addTo('furyAttack', 'impact', [{ at: 0, ...fx('daggerFlurry', { on: 'target', flip: 'aim', center: 30, life: 0.8, palette: PFXP.white }) }]);
+addTo('counter', 'fx', [{ at: 0, ...fx('parry', { on: 'user', life: 0.9 }) }]);
+// Protect: a bubble of light round the user. Agility: after-images streaming behind. Quiver Dance: butterflies. Sunny Day
+// and Morning Sun: the sun's corona over the user.
+addTo('protect', 'fx', [{ at: 0, ...fx('divineShield', { on: 'user', life: 0.9, palette: ['#0a1a3a', '#122e6a', '#1e4ea0', '#2e78d0', '#5aa8f0', '#9ad0ff', '#d8f0ff', '#ffffff'] }) }]);
+addTo('agility', 'fx', [{ at: 0, ...fx('haste', { on: 'user', bodyless: true, flip: 'aim', life: 1 }) }]);
+addTo('quiverDance', 'fx', [{ at: 0, ...fx('butterfly', { on: 'user', z: m => (m.headZ ?? 30) + 4, dx: -30, life: 1.2 }) }, { at: 0.1, ...fx('butterfly', { on: 'user', z: m => (m.headZ ?? 30) + 10, dx: 30, seed: 4, life: 1.1 }) }]);
+for (const id of ['sunnyDay', 'morningSun']) R[id] = { ...R[id], fx: [...(R[id]?.fx ?? []).filter(st => st.icons?.kind !== 'sun'), { at: 0.05, ...fx('sunburst', { on: 'user', z: m => (m.headZ ?? 30) + 22, life: 1, light: 0.3 }) }] };

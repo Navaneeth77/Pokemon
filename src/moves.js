@@ -14,6 +14,7 @@ import { statusMove, setMoveTable } from './effects-resolver.js';
 import { MOVE_ANIMS, TAIL_MOVES, TAIL_TYPES, TAIL_EXTRA } from './data/move-anims.js';
 import { runSequence, tickGather, tickAura, tickSpot, scheduleSteps, recipeKind, playLanding } from './move-sequence.js';
 import { PetalStream } from './move-fx.js';
+import { playPixelFx } from './pixel-fx.js';
 import { profileOf } from './targeting.js';
 import { BEAM_CLASH_HOLD } from './clash-animation.js';
 import { DashStreak, HazardLanding, ORIGINAL_PULSES, PulseTrain, WeatherArrival, presentationOf, showBeamWake, showMoveCast, showStatusRelease, showStrikeRelease } from './move-presentation.js';
@@ -582,11 +583,13 @@ class Shot extends MoveAction {
     p.look = L;
     p.trailColors = [`rgb(${rgb.map(c => Math.min(255, c + 70)).join(',')})`, `rgb(${rgb.join(',')})`, `rgb(${rgb.map(c => c >> 1).join(',')})`];
     p.glowRgb = rgb;
-    if (L.style !== 'none') {
+    if (L.style !== 'none' && !L.pfx?.hide) {
       const v = this.game.spawn(new Missile(p.x, p.y, p.x, p.y, p.z, 99, L.style, () => {}, rgb, L.scale ?? 1));
       Object.assign(v, { live: p, arc: L.arc && i % 2 ? L.arc : 0, flat: !!L.ground });
     }
     if (L.petals) this.game.spawn(new PetalStream(p));
+    // A pixelfx effect riding the shot (Electro Ball's ball lightning).
+    if (L.pfx) playPixelFx(this.game, L.pfx.id, p, { follow: true, mon: this.user, ...L.pfx });
     const land = this.move.land;
     if (land?.length) p.onLand = hit => playLanding(p, land, hit);
     // Its own landing draws its own mark (ink, frost…), not the orb's.

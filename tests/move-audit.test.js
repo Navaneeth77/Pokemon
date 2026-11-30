@@ -64,7 +64,7 @@ test('a Mewtwo on its default moves switches to physical ones as Mega Mewtwo X; 
 });
 
 test('storm moves spin up a funnel instead of a light column', () => {
-  const funnel = s => s.vortex || ['tornado', 'fireTornado', 'blizzardVortex'].includes(s.pfx?.id);
+  const funnel = s => s.vortex || ['tornado', 'fireTornado', 'blizzardVortex', 'whirlpool'].includes(s.pfx?.id);
   for (const id of ['hurricane', 'bleakwindStorm', 'whirlpool', 'magmaStorm']) {
     const steps = MOVES[id].seq.steps;
     assert.ok(steps.some(funnel), `${id} has a funnel`);

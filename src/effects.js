@@ -1245,6 +1245,7 @@ export class Missile extends Effect {
   }
 
   draw(ctx) {
+    if (this.hidden) return;
     const L = this.live, k = L ? 1 : Math.min(1, this.age / this.life);
     // Where it is and which way it flies (a live missile: its projectile's position and heading).
     const fx = L ? Math.cos(L.angle) * 200 : this.x1 - this.x0, fy = L ? Math.sin(L.angle) * 200 : this.y1 - this.y0;

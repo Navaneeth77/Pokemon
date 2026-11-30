@@ -149,6 +149,8 @@ class SeqShot {
     const rgb = (gp.missile.weatherTint && WEATHER_TINT[action.game.weather]) || ms.rgb || [255, 255, 255];
     this.visual = action.game.spawn(new Missile(m.x, m.y, m.x, m.y, m.z, 99, ms.style ?? 'orb', () => {}, rgb, ms.scale ?? 1));
     this.visual.live = this;
+    // A pixelfx effect riding the shot (Ice Shard's ice lances), in place of the drawn missile with `hide`.
+    if (ms.pfx) { playPixelFx(action.game, ms.pfx.id, this, { follow: true, mon: action.user, ...ms.pfx }); if (ms.pfx.hide) this.visual.hidden = true; }
     showShotTrail(action.game, this, action.move, `rgb(${rgb.join(',')})`);
   }
 
@@ -355,7 +357,8 @@ export function scheduleSteps(action, steps, spot, opts = {}) {
       if (step.pfx) {
         // `pin`: stays where the user stood (a blast that knocks it out, then it is switched away).
         const s = step.pfx, base = s.on === 'user' ? (s.pin ? { x: user.x, y: user.y, radius: user.radius, headZ: user.headZ, bodyZ: user.bodyZ } : user) : s.on === 'target' ? t : s.on === 'spot' ? { x: spot.x, y: spot.y } : p;
-        if (base && base.alive !== false) {
+        // `userType`: only for a user of that type (Curse's ghost curse).
+        if (base && base.alive !== false && (!s.userType || (user.typeOverride ?? user.species.types).includes(s.userType))) {
           const a = action.aim ?? 0, mon = base.radius ? base : t;
           const z = s.z === 'body' ? m => (m.bodyZ ?? 14) : s.z === 'mouth' ? m => (m.bodyZ ?? 14) * 0.8 : s.z ?? 0;
           const toward = s.toward ? [Math.cos(a) * s.toward, Math.sin(a) * s.toward * 0.6] : s.drift;
