@@ -17,6 +17,7 @@
 //   ringWave  a ring of liquid rolling out ({ colors, r }) · breath: a cone of breath at the foe, or `radial` all round
 //   blaze     flame tongues licking up round the spot · geyser: water erupting · swarm: bugs circling the foe
 //   face      a shadowy face over the foe · room: a room's box outline · aurora: aurora ribbons over the user
+//   pfx       a pixelfx effect (pixel-fx.js) on the foe, the user or the spot ({ id, on, skip, life, z, flip, angle, …})
 //   volleyFx  visual-only things thrown to the spot ({ style, n, rgb, dur }) · trail: icons along the line to the spot
 //   lines     beams drawn relative to the spot ({ pts: [[x0, y0, x1, y1]…], colors, width }) · riseBolt: lightning up out of the ground
 //   vortex    a spinning funnel at the spot: a cyclone, fire spin or whirlpool ({ colors: [outline, main, light], r, height, life, bits })
@@ -55,6 +56,7 @@ import { sfx } from './audio.js';
 import { WEATHER_TINT } from './data/move-anims.js';
 import { IconFloat, Wall, spawnCoil, Web, SnowGale, PetalFling, HoopaRing, PortalFist, RingWave, Breath, spawnBlaze, spawnFireSwirl, spawnWaterColumn, WindSwirl, Swarm, ShadowFace, RoomBox, AuroraRibbons } from './move-fx.js';
 import { showShotTrail, showStrikeRelease } from './move-presentation.js';
+import { playPixelFx } from './pixel-fx.js';
 
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 
@@ -209,6 +211,7 @@ export function missSteps(steps) {
     const out = { ...s };
     for (const k of ON_FOE) delete out[k];
     if (out.icons && (out.icons.on ?? 'target') === 'target') delete out.icons;
+    if (out.pfx && out.pfx.on === 'target') delete out.pfx;
     return out;
   });
 }
@@ -347,6 +350,22 @@ export function scheduleSteps(action, steps, spot, opts = {}) {
       if (step.swarm && on(step.swarm).alive) g.spawn(new Swarm(on(step.swarm), step.swarm));
       if (step.face && on(step.face).alive) g.spawn(new ShadowFace(on(step.face), step.face));
       if (step.room) g.spawn(new RoomBox(user, step.room));
+      // A pixelfx effect: on the foe or the user (following it), or at the spot. `flip: 'aim'` mirrors it to face the
+      // way the move goes; `angle: 'aim'` turns it to point there; `z`: 'body' (chest height), 'mouth', or px.
+      if (step.pfx) {
+        // `pin`: stays where the user stood (a blast that knocks it out, then it is switched away).
+        const s = step.pfx, base = s.on === 'user' ? (s.pin ? { x: user.x, y: user.y, radius: user.radius, headZ: user.headZ, bodyZ: user.bodyZ } : user) : s.on === 'target' ? t : s.on === 'spot' ? { x: spot.x, y: spot.y } : p;
+        if (base && base.alive !== false) {
+          const a = action.aim ?? 0, mon = base.radius ? base : t;
+          const z = s.z === 'body' ? m => (m.bodyZ ?? 14) : s.z === 'mouth' ? m => (m.bodyZ ?? 14) * 0.8 : s.z ?? 0;
+          const toward = s.toward ? [Math.cos(a) * s.toward, Math.sin(a) * s.toward * 0.6] : s.drift;
+          // `center`: effects drawn to the side of their anchor (a claw's rake, a hammer's slam in front of the swing) are
+          // shifted back so they land on the spot.
+          const flip = s.flip === 'aim' ? Math.cos(a) < 0 : !!s.flip, cx = s.center ? (flip ? s.center : -s.center) : 0;
+          playPixelFx(g, s.id, base, { ...s, mon, z, drift: toward, dx: (s.dx ?? 0) + cx + (s.lead ? Math.cos(a) * s.lead : 0), dy: (s.dy ?? 0) + (s.lead ? Math.sin(a) * s.lead * 0.6 : 0),
+            flip, angle: s.angle === 'aim' ? a : s.angle ?? 0 });
+        }
+      }
       if (step.aurora) g.spawn(new AuroraRibbons(user, step.aurora));
       // Visual-only things thrown alongside a move (armour plates beside Armor Cannon's beam, gears with Gear Grind):
       // they fly to the spot and never hit anything themselves.

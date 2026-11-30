@@ -64,15 +64,16 @@ test('a Mewtwo on its default moves switches to physical ones as Mega Mewtwo X; 
 });
 
 test('storm moves spin up a funnel instead of a light column', () => {
+  const funnel = s => s.vortex || ['tornado', 'fireTornado', 'blizzardVortex'].includes(s.pfx?.id);
   for (const id of ['hurricane', 'bleakwindStorm', 'whirlpool', 'magmaStorm']) {
     const steps = MOVES[id].seq.steps;
-    assert.ok(steps.some(s => s.vortex), `${id} has a funnel`);
+    assert.ok(steps.some(funnel), `${id} has a funnel`);
     assert.ok(!steps.some(s => s.pillar), `${id} has no light column`);
   }
-  for (const id of ['sandTomb', 'leafTornado']) assert.ok(MOVES[id].land.some(s => s.vortex), `${id} spirals round the foe`);
-  for (const id of ['twister', 'sandsearStorm', 'springtideStorm']) assert.ok(MOVES[id].windup.some(s => s.vortex?.toward), `${id} sends a twister at the foe`);
-  assert.ok(MOVES.wildboltStorm.windup.some(s => s.cloud) && MOVES.wildboltStorm.windup.some(s => s.windSwirl), 'Wildbolt Storm: a thundercloud and whirling winds');
-  assert.ok(MOVES.fireSpin.land.some(s => s.fireSwirl), 'Fire Spin: a ring of fire round the foe');
+  for (const id of ['sandTomb', 'leafTornado']) assert.ok(MOVES[id].land.some(s => s.vortex || s.pfx?.id === 'leafStorm'), `${id} spirals round the foe`);
+  for (const id of ['twister', 'sandsearStorm', 'springtideStorm']) assert.ok(MOVES[id].windup.some(s => s.pfx?.id === 'tornado' && s.pfx.toward), `${id} sends a twister at the foe`);
+  assert.ok(MOVES.wildboltStorm.windup.some(s => s.pfx?.id === 'stormCloud') && MOVES.wildboltStorm.windup.some(s => s.pfx?.id === 'thunderclap'), 'Wildbolt Storm: a thundercloud and a thunderclap');
+  assert.ok(MOVES.fireSpin.land.some(s => s.pfx?.id === 'fireTornado'), 'Fire Spin: a fire tornado round the foe');
   assert.ok(MOVES.waterSpout.seq.steps.some(s => s.geyser && s.where === 'user') && MOVES.waterSpout.seq.steps.some(s => s.meteors?.splash), 'Water Spout: a jet up, rain down');
 });
 
@@ -126,6 +127,14 @@ test('every regular move keeps its timing: lock, release and shot count', async 
   } finally { Math.random = random; }
 });
 
+test('pixelfx effects are vendored with their licence and every one a move names exists', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { PFX } = await import('../src/pixel-fx.js');
+  assert.match(await readFile(new URL('../src/vendor/pixelfx/LICENSE', import.meta.url), 'utf8'), /MIT License/);
+  for (const [id, m] of Object.entries(MOVES)) for (const s of [...(m.seq?.steps ?? []), ...(m.windup ?? []), ...(m.impact ?? []), ...(m.land ?? []), ...(m.fx ?? [])])
+    if (s.pfx) assert.ok(PFX[s.pfx.id], `${id}: pixelfx ${s.pfx.id}`);
+});
+
 test('Rock Slide and Rock Tomb still drop grey boulders', () => {
   assert.equal(fallsAsShape('rock'), false);
   assert.equal(fallsAsShape('boulder'), false);
@@ -150,8 +159,8 @@ test('every regular move checked in the audit has a look of its own', () => {
   // Spot checks across the kinds of look: projectile shapes, ground strikes, walls, icons, coils, breaths.
   const has = (id, key) => JSON.stringify([MOVES[id].seq?.steps, MOVES[id].fx, MOVES[id].windup, MOVES[id].impact, MOVES[id].look, MOVES[id].land]).includes(`"${key}"`);
   for (const [id, key] of [['petalDance', 'petals'], ['hyperspaceHole', 'fist'], ['blizzardAtk', 'gale'], ['reflect', 'wall'], ['attract', 'heart'],
-    ['wrap', 'coil'], ['dragonBreath', 'breath'], ['electroweb', 'web'], ['rockThrow', 'rock'], ['swift', 'star'], ['rest', 'zzz'], ['sludgeWave', 'ringWave'],
-    ['trickRoom', 'room'], ['gust', 'gustCrescent'], ['infestation', 'swarm'], ['inferno', 'blaze']]) assert.ok(has(id, key), `${id} has ${key}`);
+    ['wrap', 'coil'], ['dragonBreath', 'breath'], ['electroweb', 'web'], ['rockThrow', 'rock'], ['swift', 'star'], ['rest', 'sleep'], ['sludgeWave', 'ringWave'],
+    ['trickRoom', 'room'], ['gust', 'gustCrescent'], ['infestation', 'swarm'], ['inferno', 'blaze'], ['waterPledge', 'geyser'], ['glaciate', 'frostNova'], ['attract', 'charmed']]) assert.ok(has(id, key), `${id} has ${key}`);
   assert.ok(!MOVES.blizzardAtk.seq.steps.some(s => s.spikes), 'no spikes bury the foe in Blizzard');
   assert.ok(!JSON.stringify(MOVES.gravity.fx).includes('"dim"'), 'no screen tint on Gravity');
   for (const id of ['charm', 'babyDollEyes', 'sweetKiss', 'playNice', 'tailWhip']) assert.ok(!JSON.stringify(MOVES[id].fx).includes('"heart"'), `${id}: hearts are for infatuation only`);

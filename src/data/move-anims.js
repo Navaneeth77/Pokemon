@@ -1240,3 +1240,101 @@ reskin('spiritShackle', { style: 'spiritArrow', rgb: [200, 170, 240] }, { spikes
 // Poltergeist: the foe's own held item hurled at it by the ghost, wisps and ghosts as it strikes.
 reskin('poltergeist', { style: 'bag', rgb: [200, 154, 88] }, { fx: 'wisps', n: 12, icons: { kind: 'ghost', n: 2 } });
 
+
+// ── pixelfx (patch-gg/pixelfx, MIT; src/vendor/pixelfx, pixel-fx.js): hand-made pixel effects where one fits a move
+// better than the look above. Visual only: they play on the move's own clock (`skip` lines an effect's own key moment
+// up with the move's hit), never pause or shake, and each fades out after `life`. ──
+const PFXP = {
+  wind: ['#1a2a3a', '#2a3e54', '#3e5874', '#5a7a98', '#7e9cb8', '#a6c2da', '#cfe2f0', '#ffffff'],
+  dragon: ['#120a2a', '#24145a', '#3a2490', '#5a3ac8', '#8a6aff', '#b8a0ff', '#e0d4ff', '#ffffff'],
+  sand: ['#2a1a0a', '#4a3010', '#6e4a1c', '#9a6a2c', '#c89a50', '#e0c080', '#f4e0b0', '#fff8e0'],
+  spring: ['#3a0a2a', '#6a1a4a', '#a03070', '#d05a98', '#f08ac0', '#ffb8d8', '#ffe0f0', '#ffffff'],
+  lava: ['#2a0806', '#5a1206', '#8a1f0a', '#c43a10', '#f2561d', '#ff8a2a', '#ffc23d', '#ffe26b', '#fff3a6'],
+  blue: ['#0a1040', '#14207a', '#1e3ab8', '#2a62e8', '#4a9aff', '#8ac8ff', '#c8e8ff', '#e8f6ff', '#ffffff'],
+  volt: ['#1a1206', '#4a3208', '#8a6010', '#c89418', '#f0c830', '#fff27a', '#fffbd0', '#ffffff'],
+  voltSparks: ['#ffffff', '#fff8c0', '#ffe866', '#e0b000'],
+  steel: ['#14161e', '#262a36', '#3e4454', '#5e6678', '#8a93a6', '#b8c0d0', '#e2e7f0', '#ffffff'],
+  white: ['#16161e', '#30303c', '#56566a', '#8a8a9e', '#bcbccc', '#e2e2ea', '#f6f6fa', '#ffffff'],
+  bug: ['#14200a', '#253a10', '#3c5a18', '#5e8424', '#88b032', '#b6d860', '#e2f4a8', '#ffffff'],
+  pink: ['#2a0a22', '#5e1238', '#a01f4e', '#e0386a', '#ff86a6', '#ffd2dd', '#ffffff'],
+  mist: ['#2a0a2a', '#4a1a5a', '#7a3a9a', '#b06ad0', '#e0a0f0', '#ffd8ff', '#ffffff'],
+};
+const fx = (id, o = {}) => ({ pfx: { id, ...o } });
+const without = (steps, ...keys) => steps.map(st => { const o = { ...st }; for (const k of keys) delete o[k]; return o; });
+const R = MOVE_ANIMS;
+// Funnels that engulf the foe: Fire Spin's fire tornado, Magma Storm's lava one, Hurricane's whirlwind, Bleakwind Storm's
+// and Blizzard's snow vortex, Leaf Tornado's leaves spiralling round it.
+R.fireSpin = { ...R.fireSpin, land: [...without(R.fireSpin.land, 'fireSwirl'), { at: 0, ...fx('fireTornado', { on: 'target', life: 0.9, opts: { height: 64 } }) }] };
+R.leafTornado = { ...R.leafTornado, land: [...without(R.leafTornado.land, 'vortex'), { at: 0, ...fx('leafStorm', { on: 'target', life: 0.9 }) }] };
+for (const [id, pid, o] of [['hurricane', 'tornado', { palette: PFXP.wind, opts: { height: 112, dust: ['#2a2a34', '#4a4a5a', '#76768a', '#a0a0b4', '#cbcbd8'] } }],
+  ['magmaStorm', 'fireTornado', { palette: PFXP.lava, opts: { height: 90 } }], ['bleakwindStorm', 'blizzardVortex', { opts: { height: 90 } }]]) {
+  R[id] = { ...R[id], seq: { ...R[id].seq, steps: R[id].seq.steps.map(st => (st.vortex ? { at: st.at, ...fx(pid, { on: 'spot', life: st.vortex.life, ...o }) } : st)) } };
+}
+R.blizzardAtk = { ...R.blizzardAtk, seq: { ...R.blizzardAtk.seq, steps: [...R.blizzardAtk.seq.steps.map(st => (st.gale ? { ...st, gale: { ...st.gale, swirlAt: 9 } } : st)), { at: 0.44, ...fx('blizzardVortex', { on: 'spot', life: 0.55, opts: { height: 70 } }) }] } };
+// Twisters whipped up beside the user that tear across the area at the foe.
+for (const [id, palette] of [['twister', PFXP.dragon], ['sandsearStorm', PFXP.sand], ['springtideStorm', PFXP.spring]]) {
+  R[id] = { ...R[id], windup: [...without(R[id].windup ?? [], 'vortex').filter(st => Object.keys(st).some(k => k !== 'at' && k !== 'where')), { at: 0.02, ...fx('tornado', { on: 'user', lead: 22, toward: 130, life: 0.6, palette, opts: { height: 84 } }) }] };
+}
+// Wildbolt Storm: a thundercloud over the user and a thunderclap of forked bolts round it as the storm breaks (yellow).
+R.wildboltStorm = { ...R.wildboltStorm, windup: [
+  { at: 0, ...fx('stormCloud', { on: 'user', life: 0.8, palette: PFXP.volt }) },
+  // (started just past its opening flash, so the user is never lost in it)
+  { at: 0.2, ...fx('thunderclap', { on: 'user', skip: 0.22, life: 0.7, light: 0.3, palette: PFXP.volt, opts: { sparks: PFXP.voltSparks, reach: 95 } }) },
+  { at: 0.22, lightning: { n: 1, width: 5, branches: 6 } },
+] };
+// Water Pledge: a geyser bursts up under the foe (its eruption on the hit). Fusion Flare and Fire Pledge: a pillar of fire.
+R.waterPledge = { ...R.waterPledge, land: [...without(R.waterPledge.land, 'geyser'), { at: 0, ...fx('geyser', { on: 'target', skip: 1.08, life: 0.9, opts: { height: 90 } }) }] };
+R.fusionFlare = { ...R.fusionFlare, land: [...without(R.fusionFlare.land, 'blaze'), { at: 0, ...fx('flamePillar', { on: 'target', skip: 0.5, life: 0.9, opts: { height: 120 } }) }] };
+R.firePledge = { ...R.firePledge, land: [...without(R.firePledge.land, 'blaze'), { at: 0, ...fx('flamePillar', { on: 'target', skip: 0.5, life: 0.8, opts: { height: 84 } }) }] };
+// Glaciate: frost spirals in and a wave of ice crystals blooms round the user as the blow goes out. Powder Snow: a cold
+// pop of snowflakes. Frost Breath: a cone of icy wind from the mouth.
+R.glaciate = { ...R.glaciate, windup: [{ at: 0.04, ...fx('frostNova', { on: 'user', skip: 0.36, life: 1, opts: { reach: 86 } }) }] };
+R.powderSnow = { ...R.powderSnow, windup: [{ at: 0.06, ...fx('snowflakeBurst', { on: 'user', life: 1 }) }] };
+R.frostBreath = { ...R.frostBreath, windup: [{ at: 0.02, ...fx('frostBreath', { on: 'user', z: 'mouth', angle: 'aim', life: 0.45 }) }] };
+// Acid Spray: the acid bursts and eats a smoking pit into the ground where it lands.
+R.acidSpray = { ...R.acidSpray, land: [{ at: 0, ...fx('acidSplash', { skip: 0.28, life: 0.9 }) }] };
+// Grass Knot: roots burst up round the foe's legs and cinch.
+R.grassKnot = { ...R.grassKnot, seq: { ...R.grassKnot.seq, steps: [...R.grassKnot.seq.steps, { at: 0.1, ...fx('rootSnare', { on: 'spot', back: true, life: 0.9 }) }] } };
+// Explosion, Self-Destruct: a ground blast with fire and a smoke column. Misty Explosion: a pink burst of mist energy.
+R.explosion = { ...R.explosion, seq: { ...R.explosion.seq, steps: [...without(R.explosion.seq.steps.filter(st => !(st.fx === 'gas' || (st.fx === 'debris' && st.at === 0.36))), 'x'), { at: 0.34, ...fx('smallExplosion', { on: 'user', pin: true, skip: 0.08, life: 1.1, light: 0.15 }) }] } };
+// (a moment before the blast, which knocks the user out: past its white flash, with little glow)
+R.selfDestruct = { ...R.selfDestruct, windup: [{ at: 0.2, ...fx('smallExplosion', { on: 'user', pin: true, skip: 0.08, life: 1, light: 0.15, opts: { size: 0.8 } }) }] };
+R.mistyExplosion = { ...R.mistyExplosion, windup: [{ at: 0.2, ...fx('plasmaExplosion', { on: 'user', pin: true, life: 1, palette: PFXP.mist, opts: { accent: ['#2a0a2a', '#6a1a6a', '#c060c0', '#ffb0f0', '#fff0ff'] } }) }] };
+// Gigaton Hammer: the slam of a hammer — a dome of force, a dent with cracks, rocks thrown up — as its hammer lands.
+R.gigatonHammer = { ...R.gigatonHammer, seq: { ...R.gigatonHammer.seq, steps: [...R.gigatonHammer.seq.steps.filter(st => !(st.at === 0.6 && st.fx === 'debris')), { at: 0.6, ...fx('hammerSmash', { on: 'spot', center: 64, skip: 0.23, life: 1, palette: PFXP.steel }) }] } };
+// Contact moves: claw marks raking the foe, an X of two slashes, a heavy landing, an electric zap at the contact.
+const onHit = (id, step) => { R[id] = { ...R[id], impact: [...(R[id]?.impact ?? []), step] }; };
+onHit('crushClaw', { at: 0, ...fx('clawSwipe', { on: 'target', center: 24, flip: 'aim', life: 0.7, palette: PFXP.white, opts: { sparks: ['#ffffff', '#f0f0f4', '#bcbccc', '#6a6a7a'] } }) });
+onHit('furySwipes', { at: 0, ...fx('clawSwipe', { on: 'target', center: 24, flip: 'aim', life: 0.6, palette: PFXP.white, opts: { sparks: ['#ffffff', '#f0f0f4', '#bcbccc', '#6a6a7a'] } }) });
+onHit('xScissor', { at: 0, ...fx('doubleSlash', { on: 'target', center: 18, flip: 'aim', life: 0.6, palette: PFXP.bug }) });
+for (const id of ['heavySlam', 'heatCrash', 'bodyPress']) onHit(id, { at: 0, ...fx('heavyLanding', { on: 'target', life: 1 }) });
+for (const id of ['spark', 'zingZap', 'thunderPunch', 'thunderFang']) onHit(id, { at: 0, ...fx('zapHit', { on: 'target', z: 'body', flip: 'aim', life: 0.6, palette: PFXP.volt }) });
+onHit('fakeOut', { at: 0.05, ...fx('stunned', { on: 'target', life: 0.8 }) });
+// Status moves: what happens to the foe, as pixelfx's status loops (only when the move works, like the icons they
+// replace): smitten, confused, asleep, enraged, slowed; and the user's own heals and shields.
+const result = (ids, pid, o = {}, dropIcons = []) => {
+  for (const id of ids) {
+    if (!R[id]?.fx) continue;
+    const fxs = R[id].fx.filter(st => !(st.icons && dropIcons.includes(st.icons.kind) && (st.icons.on ?? 'target') === (o.on ?? 'target')));
+    const at = Math.max(0, ...fxs.filter(st => st.icons || st.trail).map(st => st.at ?? 0));
+    R[id] = { ...R[id], fx: [...fxs, { at, ...fx(pid, { on: 'target', life: 1.2, ...o }) }] };
+  }
+};
+result(['attract', 'captivate'], 'charmed', {}, ['heart']);
+result(['confuseRay', 'supersonic', 'swagger', 'teeterDance', 'sweetKiss', 'flatter'], 'confused', {}, ['swirl']);
+result(['sing', 'hypnosis', 'lovelyKiss', 'grassWhistle', 'sleepPowder', 'yawn'], 'sleep', {}, ['zzz']);
+result(['rest'], 'sleep', { on: 'user' }, ['zzz']);
+result(['taunt', 'torment'], 'rage', { life: 1 }, ['anger']);
+result(['poisonGas'], 'poisonCloud', { life: 1 });
+R.toxic = { ...R.toxic, fx: [...(R.toxic?.fx ?? []), { at: 0.3, ...fx('toxicPuddle', { on: 'target', life: 1 }) }] };
+result(['spore'], 'sleep', {}, ['zzz']);
+R.featherDance = { ...R.featherDance, fx: [...R.featherDance.fx, { at: 0.15, ...fx('featherBurst', { on: 'target', life: 0.9 }) }] };
+const self = (ids, pid, o = {}) => { for (const id of ids) R[id] = { ...R[id], fx: [...(R[id]?.fx ?? []), { at: 0.05, ...fx(pid, { on: 'user', life: 1, ...o }) }] }; };
+self(['recover', 'slackOff', 'softBoiled', 'milkDrink'], 'heal', { light: 0.15 });
+self(['roost'], 'featherBurst', { life: 0.9 });
+self(['synthesis'], 'healingBloom', { skip: 0.6 });
+self(['healBell'], 'healAoe', { skip: 0.2, palette: ['#3b1d2a', '#7a3a2c', '#c4652e', '#f0a040', '#ffd25e', '#fff0a0', '#fffbe0', '#ffffff'], opts: { reach: 70 } });
+self(['aromatherapy'], 'healAoe', { skip: 0.2, opts: { reach: 70 } });
+self(['wish'], 'blessing', { life: 1.1 });
+self(['safeguard'], 'divineShield', { life: 0.9, palette: ['#0e2a24', '#14472f', '#1d6e3a', '#2f9a45', '#5cc654', '#a0e46c', '#dcffb4', '#ffffff'] });
+self(['magicCoat'], 'divineShield', { life: 0.8, palette: PFXP.pink });

@@ -833,7 +833,7 @@ class Utility extends MoveAction {
 
 // A status move's result on the foe (data/move-anims.js `fx`): icons over it (on: 'target', the default), bands, a web,
 // a drain from it.
-const FOE_KEYS = ['coil', 'web', 'siphon', 'swarm', 'face'];
+const FOE_KEYS = ['coil', 'web', 'siphon', 'swarm', 'face', 'pfx'];
 const onFoe = st => FOE_KEYS.some(k => st[k] && (st[k].on ?? 'target') === 'target') || (st.icons && (st.icons.on ?? 'target') === 'target');
 // Whether a move failed while `fn` ran: it said so over a Pokémon (IT FAILED!, MISSED!, NO EFFECT, BLOCKED!, IMMUNE…).
 const FAIL_TEXT = /FAIL|NO EFFECT|MISSED|BLOCKED|BOUNCED|IMMUNE|UPROAR|SAFEGUARD|PROTECTED|RESISTED|ALREADY|WON'T/i;
