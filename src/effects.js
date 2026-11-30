@@ -820,35 +820,61 @@ export class Vortex extends Effect {
     }
   }
 
-  // A cyclone, fire spin or sand vortex: a translucent funnel body (its silhouette outlined) with a few fast streaks
-  // whipping round it and bits of its element riding them. The body is drawn behind the Pokémon at 0.35 and in front
-  // at a fainter 0.18, so the one caught inside reads as engulfed but stays in view.
+  // A tornado (Hurricane, Twister, the storms, Sand Tomb, Leaf Tornado…): a solid funnel built from stacked slices that
+  // sway like a snake, outlined on its silhouette, with bright wind stripes spiralling up it as it spins and bits of its
+  // element whirling round. The back layer draws the body behind the Pokémon caught in it; the front layer only a
+  // faint veil and the stripes passing in front, so the one inside reads as engulfed and stays in view.
   drawFunnel(ctx, X, Y, grow, a, dark, main, light) {
-    const H = this.h * grow, N = 10, sway = f => Math.sin(this.age * 7 + this.seed + f * 2.2) * 4 * f;
-    const rad = f => (this.r0 + (this.r1 - this.r0) * Math.pow(f, 1.2)) * grow;
-    const left = [], right = [];
-    for (let i = 0; i <= N; i++) { const f = i / N, cx = X + sway(f), cy = Y - H * f; left.push([cx - rad(f), cy]); right.push([cx + rad(f), cy]); }
-    ctx.beginPath(); left.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); [...right].reverse().forEach(([x, y]) => ctx.lineTo(x, y));
-    ctx.ellipse(X + sway(1), Y - H, rad(1), rad(1) * 0.32, 0, 0, Math.PI, true); ctx.closePath();
-    ctx.globalAlpha = (this.front ? 0.22 : 0.5) * a; ctx.fillStyle = main; ctx.fill();
-    ctx.globalAlpha = 0.9 * a;
-    // The silhouette's edges (no rim round the top, so it reads as a whirling body, not a cage).
-    if (!this.front) for (const side of [left, right]) { ctx.beginPath(); side.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.stroke(); }
-    // Four fast streaks spiralling up the body, each a short arc on this side of the funnel.
-    const from = this.front ? 0 : Math.PI;
-    for (let s = 0; s < 4; s++) {
-      const f = ((this.age * 1.6 + s / 4 + this.seed) % 1), r = rad(f), cx = X + sway(f), cy = Y - H * f;
-      const st = this.age * this.spin * 1.6 + s * 1.7 + this.seed, ang = ((st % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      const p = Math.max(ang, from), q = Math.min(ang + 1.6, from + Math.PI);
-      if (q > p) {
-        ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.32, 0, p, q);
-        ctx.strokeStyle = dark; ctx.lineWidth = 4.4; ctx.stroke(); ctx.strokeStyle = light; ctx.lineWidth = 2; ctx.stroke();
+    const H = this.h * grow, N = Math.max(6, Math.round(H / 3)), wob = this.r1 * 0.22;
+    const rad = f => (this.r0 + (this.r1 - this.r0) * Math.pow(f, 1.3)) * Math.min(1, grow * 1.3);
+    const cxOf = f => X + Math.sin(this.age * 5 + this.seed + f * 3.2) * wob * f;
+    const sq = 0.32;
+    if (!this.front) {
+      // Silhouette: every slice in the outline colour a little wider, then the body over it.
+      ctx.globalAlpha = 0.95 * a;
+      ctx.fillStyle = dark;
+      for (let i = N; i >= 0; i--) { const f = i / N, r = rad(f) + 1.5; ctx.beginPath(); ctx.ellipse(cxOf(f), Y - H * f, r, r * sq + 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 0.82 * a;
+      ctx.fillStyle = main;
+      for (let i = N; i >= 0; i--) { const f = i / N, r = rad(f); ctx.beginPath(); ctx.ellipse(cxOf(f), Y - H * f, r, r * sq, 0, 0, Math.PI * 2); ctx.fill(); }
+      // The open top, a darker mouth with a light rim.
+      const rt = rad(1);
+      ctx.globalAlpha = 0.9 * a;
+      ctx.beginPath(); ctx.ellipse(cxOf(1), Y - H, rt * 0.8, rt * sq * 0.8, 0, 0, Math.PI * 2); ctx.fillStyle = dark; ctx.fill();
+    } else {
+      // A faint veil in front, so the body wraps round whatever is inside.
+      ctx.globalAlpha = 0.2 * a;
+      ctx.fillStyle = main;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) { const f = i / N; ctx.lineTo(cxOf(f) - rad(f), Y - H * f); }
+      for (let i = N; i >= 0; i--) { const f = i / N; ctx.lineTo(cxOf(f) + rad(f), Y - H * f); }
+      ctx.fill();
+    }
+    // Wind stripes: three spiral stripes up the funnel, on this side only (back ones darker).
+    ctx.lineCap = 'round';
+    const from = this.front ? 0 : Math.PI, spin = this.age * this.spin * 1.4 + this.seed;
+    for (let k = 0; k < 3; k++) {
+      for (let i = 1; i <= N; i += 2) {
+        const f = i / N, r = rad(f), ang = ((spin + f * 7 + (k * Math.PI * 2) / 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const p = Math.max(ang, from), q = Math.min(ang + 0.9, from + Math.PI);
+        if (q <= p) continue;
+        ctx.globalAlpha = (this.front ? 0.95 : 0.6) * a;
+        ctx.beginPath(); ctx.ellipse(cxOf(f), Y - H * f, r, r * sq, 0, p, q);
+        ctx.strokeStyle = this.front ? light : dark; ctx.lineWidth = this.front ? 2 : 1.5; ctx.stroke();
       }
-      const b = ang + 0.8;
-      if (b >= from && b <= from + Math.PI) {
-        const bx = Math.round(cx + Math.cos(b) * r), by = Math.round(cy + Math.sin(b) * r * 0.32);
-        ctx.fillStyle = dark; ctx.fillRect(bx - 2, by - 2, 4, 4); ctx.fillStyle = this.bits; ctx.fillRect(bx - 1, by - 1, 2, 2);
-      }
+    }
+    // Bits of the element whirling round it.
+    ctx.globalAlpha = a;
+    for (let b = 0; b < 8; b++) {
+      const f = ((b * 0.37 + this.age * 0.6) % 1), ang = ((spin * 1.3 + b * 2.3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      if ((ang < Math.PI) !== this.front) continue;
+      const r = rad(f) + 4, bx = Math.round(cxOf(f) + Math.cos(ang) * r), by = Math.round(Y - H * f + Math.sin(ang) * r * sq);
+      ctx.fillStyle = dark; ctx.fillRect(bx - 2, by - 2, 4, 4); ctx.fillStyle = this.bits; ctx.fillRect(bx - 1, by - 1, 2, 2);
+    }
+    // Dust kicked up round its foot.
+    if (!this.front) {
+      ctx.globalAlpha = 0.35 * a;
+      ctx.beginPath(); ctx.ellipse(cxOf(0), Y, this.r0 + 10, (this.r0 + 10) * 0.4, 0, 0, Math.PI * 2); ctx.fillStyle = dark; ctx.fill();
     }
   }
 }

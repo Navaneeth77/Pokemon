@@ -53,7 +53,7 @@ import { rand, perFrame, emitCount, Glow, Ring, FloatText, Lightning, Pillar, Fa
   waterSplash, electricBurst, leafBurst, iceShatter, metalSparks, debris, windBurst, FIRE } from './effects.js';
 import { sfx } from './audio.js';
 import { WEATHER_TINT } from './data/move-anims.js';
-import { IconFloat, Wall, spawnCoil, Web, SnowGale, PetalFling, HoopaRing, PortalFist, RingWave, Breath, spawnBlaze, Geyser, Swarm, ShadowFace, RoomBox, AuroraRibbons } from './move-fx.js';
+import { IconFloat, Wall, spawnCoil, Web, SnowGale, PetalFling, HoopaRing, PortalFist, RingWave, Breath, spawnBlaze, spawnFireSwirl, spawnWaterColumn, WindSwirl, Swarm, ShadowFace, RoomBox, AuroraRibbons } from './move-fx.js';
 import { showShotTrail, showStrikeRelease } from './move-presentation.js';
 
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -308,7 +308,11 @@ export function scheduleSteps(action, steps, spot, opts = {}) {
         sfx.thunder();
       }
       if (step.pillar) g.spawn(new Pillar(spot.x, spot.y, step.pillar.life ?? 0.6, step.pillar.rgb, step.pillar.height ?? 220));
-      if (step.vortex) spawnVortex(g, p, step.vortex);
+      // `toward`: a twister whipped up beside the user that travels at the foe (px/s) across the move's area.
+      if (step.vortex) {
+        const v = step.vortex, a = action.aim ?? 0;
+        spawnVortex(g, p, v.toward ? { ...v, offset: [Math.cos(a) * 22, Math.sin(a) * 22 * 0.6], drift: [Math.cos(a) * v.toward, Math.sin(a) * v.toward * 0.6] } : v);
+      }
       const on = o => (o?.on === 'user' ? user : o?.on === 'spot' ? spot : t);
       // Icons sit beside a mon's head (never in the status-tag row above it) and rise a little; several alternate sides.
       if (step.icons) {
@@ -336,7 +340,10 @@ export function scheduleSteps(action, steps, spot, opts = {}) {
         g.spawn(new PortalFist({ x: t.x - Math.cos(a) * d, y: t.y - Math.sin(a) * d * 0.7, z: t.bodyZ * 0.7 }, a, step.fist));
       }
       if (step.blaze) spawnBlaze(g, step.blaze.on === 'user' ? user : step.blaze.on === 'target' && t.alive ? t : p, step.blaze);
-      if (step.geyser) g.spawn(new Geyser(g, p, step.geyser));
+      // A column of water under the spot (or, `where: 'user'`, a jet from above the user's head: `z`).
+      if (step.geyser) spawnWaterColumn(g, step.where === 'user' ? { x: user.x, y: user.y } : p, { ...step.geyser, z: step.where === 'user' ? (user.headZ ?? 30) + 4 : 0 });
+      if (step.fireSwirl && on(step.fireSwirl).alive) spawnFireSwirl(g, on(step.fireSwirl), step.fireSwirl);
+      if (step.windSwirl) g.spawn(new WindSwirl(p, step.windSwirl));
       if (step.swarm && on(step.swarm).alive) g.spawn(new Swarm(on(step.swarm), step.swarm));
       if (step.face && on(step.face).alive) g.spawn(new ShadowFace(on(step.face), step.face));
       if (step.room) g.spawn(new RoomBox(user, step.room));
@@ -372,7 +379,8 @@ export function scheduleSteps(action, steps, spot, opts = {}) {
         const m = step.meteors;
         for (let i = 0; i < (m.n ?? 3); i++) {
           const x = spot.x + rand(-(m.spread ?? 20), m.spread ?? 20), y = spot.y + rand(-(m.spread ?? 20), m.spread ?? 20) * 0.6;
-          const f = g.spawn(new Falling(x, y, (m.dur ?? 0.45) + i * (m.stagger ?? 0.08), m.style ?? 'rock', () => { dustCloud(g, x, y, 6, 4); m.mark && g.marks[m.mark]?.(x, y, 12, 4); }, m.rgb));
+          // `splash`: water lands with a splash, not dust.
+          const f = g.spawn(new Falling(x, y, (m.dur ?? 0.45) + i * (m.stagger ?? 0.08), m.style ?? 'rock', () => { if (m.splash) waterSplash(g, x, y); else dustCloud(g, x, y, 6, 4); m.mark && g.marks[m.mark]?.(x, y, 12, 4); }, m.rgb));
           if (m.scale) f.scale = m.scale;
         }
       }

@@ -60,20 +60,37 @@ const MAPS = {
   arrowDown: ['.###.', '.###.', '#####', '.###.', '..#..'],
 };
 const baked = new Map();
-function bake(kind, color) {
-  const key = kind + '|' + color;
+// Bakes a pixel map (`pal` maps its letters to colours) with a 1-px `outline` round its silhouette.
+function bakeMap(key, rows, pal, outline = OUT) {
   if (baked.has(key)) return baked.get(key);
-  const rows = MAPS[kind], h = rows.length, w = Math.max(...rows.map(r => r.length));
+  const h = rows.length, w = Math.max(...rows.map(r => r.length));
   const mk = (W, H) => Object.assign(document.createElement('canvas'), { width: W, height: H });
   const base = mk(w, h), b = base.getContext('2d');
-  rows.forEach((r, y) => [...r].forEach((ch, x) => { const c = ch === '#' ? color : PAL[ch]; if (c) { b.fillStyle = c; b.fillRect(x, y, 1, 1); } }));
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { const c = pal[ch]; if (c) { b.fillStyle = c; b.fillRect(x, y, 1, 1); } }));
   const out = mk(w + 2, h + 2), o = out.getContext('2d');
   for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) o.drawImage(base, dx, dy);
-  o.globalCompositeOperation = 'source-in'; o.fillStyle = OUT; o.fillRect(0, 0, w + 2, h + 2);
+  o.globalCompositeOperation = 'source-in'; o.fillStyle = outline; o.fillRect(0, 0, w + 2, h + 2);
   o.globalCompositeOperation = 'source-over'; o.drawImage(base, 1, 1);
   const icon = { img: out, w: w + 2, h: h + 2 };
   baked.set(key, icon);
   return icon;
+}
+const bake = (kind, color) => bakeMap(kind + '|' + color, MAPS[kind], { ...PAL, '#': color });
+
+// ── Pixel flames: two flicker frames, `o` the flame's colour, `y` its light, `Y` its core, outlined in its dark.
+const FLAME = [
+  ['....y....', '....y....', '...yoy...', '...ooo...', '..ooyoo..', '..oyyyo..', '.ooyYyoo.', '.oyyYYyo.', 'ooyYYYyoo', 'oyyYYYyyo', 'oyYYYYYyo', '.oyYYYyo.', '..ooooo..'],
+  ['.....y...', '....yy...', '....oy...', '...ooo...', '..oooyo..', '..oyyyo..', '.ooyyYoo.', '.oyyYYyo.', 'ooyYYYyoo', 'oyyYYYyyo', 'oyYYYYYyo', '.oyYYYyo.', '..ooooo..'],
+];
+export const FIRE_COLORS = ['#5a1a08', '#ff7a2a', '#ffd04a', '#fff6c0'];
+// A flame standing on (x, y) (its base), whole-pixel scale `s`, flickering by `t`.
+export function drawFlame(ctx, x, y, s, t, colors = FIRE_COLORS) {
+  const [dark, main, light, core] = colors, frame = Math.floor(t * 12) % 2;
+  const { img, w, h } = bakeMap('flame' + frame + colors.join(), FLAME[frame], { o: main, y: light, Y: core }, dark);
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, Math.round(x - (w * s) / 2), Math.round(y - h * s), w * s, h * s);
+  ctx.imageSmoothingEnabled = smooth;
 }
 const DEFAULT = { heart: '#ff5a8a', note: '#ffe066', zzz: '#d8ccff', z: '#d8ccff', anger: '#ff4a3a', eye: '#d8303a', tear: '#6ac8ff', question: '#ffffff', exclaim: '#ffe066',
   lock: '#ffd04a', sparkle: '#ffffff', star: '#ffe066', bell: '#ffd04a', moon: '#fff2b0', sun: '#ffc83a', swirl: '#ffe066', ghost: '#c8a8ff', skull: '#e8e8f0',
@@ -479,63 +496,126 @@ export class Breath extends Effect {
   draw() {}
 }
 
-// ── Flame tongues licking up round a spot (Inferno, Fusion Flare, Fire Pledge, Nature's Madness in its colours): a
-// ring of outlined flames that rise and fall around the foe. The back ones draw behind it, the front ones low so it
-// stays in view.
+// ── Flames standing up round a spot (Inferno, Fusion Flare, Fire Pledge, Nature's Madness in its colours): a ring of
+// pixel flames that flicker and swell. The back ones draw behind the foe and stand tall; the front ones stay small and
+// low, so it stays in view.
 export class Blaze extends Effect {
   constructor(at, o = {}, front = true) {
     super(front ? 'air' : 'ground', o.life ?? 0.6);
-    Object.assign(this, { at, front, r: o.r ?? 22, h: o.h ?? 40, n: o.n ?? 7, colors: o.colors ?? ['#5a1a08', '#ff7a2a', '#ffe08a'] });
+    const c = o.colors ?? ['#5a1a08', '#ff7a2a', '#ffe08a'];
+    Object.assign(this, { at, front, r: o.r ?? 22, h: o.h ?? 40, n: o.n ?? 7, colors: [c[0], c[1], c[2], c[3] ?? '#fff6c0'] });
     this.seed = rand(0, TAU);
   }
   draw(ctx) {
     const t = this.age / this.life, grow = Math.min(1, this.age / 0.12), a = t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1;
-    const [dark, main, light] = this.colors;
     ctx.save(); ctx.globalAlpha *= a;
     for (let i = 0; i < this.n; i++) {
       const ang = this.seed + (i / this.n) * TAU, sn = Math.sin(ang);
       if (this.front !== sn > 0) continue;
       const x = this.at.x + Math.cos(ang) * this.r, y = this.at.y + sn * this.r * 0.45;
-      // The front flames stay low (the foe stays in view); the ones behind rise tall.
-      const h = this.h * grow * (0.6 + 0.4 * Math.abs(Math.sin(this.age * 14 + i * 1.7))) * (this.front ? 0.32 : 1.15), w = this.front ? 4 : 6;
-      const tip = Math.sin(this.age * 20 + i) * 3;
-      for (const [k, c] of [[1, dark], [0.72, main], [0.38, light]]) {
-        ctx.beginPath(); ctx.moveTo(x - w * k - (k === 1 ? 1 : 0), y); ctx.quadraticCurveTo(x - w * k, y - h * k * 0.6, x + tip, y - h * k - (k === 1 ? 1 : 0)); ctx.quadraticCurveTo(x + w * k, y - h * k * 0.6, x + w * k + (k === 1 ? 1 : 0), y); ctx.closePath();
-        ctx.fillStyle = c; ctx.fill();
-      }
+      // A flame is 15 px tall at scale 1; the back ones grow to about `h`.
+      const s = this.front ? 1 : Math.max(1, Math.round((this.h / 15) * grow * (0.8 + 0.3 * Math.abs(Math.sin(this.age * 9 + i)))));
+      drawFlame(ctx, x, y, s, this.age + i * 0.13, this.colors);
     }
     ctx.restore();
   }
 }
 export function spawnBlaze(g, at, o) { g.spawn(new Blaze(at, o, false)); g.spawn(new Blaze(at, o, true)); }
 
-// ── A geyser of water erupting under the spot (Water Pledge, Water Spout's fall): a column of blue with a white foam
-// crest, spray falling back round it.
-export class Geyser extends Effect {
-  constructor(game, at, o = {}) {
-    // Behind the mon standing in it (ground layer), so it rises up past it without hiding it.
-    super('ground', o.life ?? 0.55);
-    Object.assign(this, { game, at, h: o.h ?? 70, w: o.w ?? 10, colors: o.colors ?? ['#1a3a7a', '#3a8ae8', '#d4f1ff'], sprayT: 0 });
+// ── Fire Spin: a vortex of fire whirling round the foe. Pixel flames race round it on a rising spiral, the ones behind it
+// drawn behind the sprite and full size, the ones passing in front smaller; embers fly up.
+export class FireSwirl extends Effect {
+  constructor(game, mon, o = {}, front = true) {
+    super(front ? 'air' : 'ground', o.life ?? 0.9);
+    const c = o.colors ?? FIRE_COLORS;
+    Object.assign(this, { game, mon, front, n: o.n ?? 10, spin: o.spin ?? 7, colors: c, emberT: 0 });
   }
   update(dt) {
     this.age += dt;
-    if ((this.sprayT -= dt) <= 0 && this.age < this.life * 0.7) {
-      this.sprayT = 0.03;
-      const top = this.height();
-      for (let i = 0; i < 3; i++) this.game.particles.spawn({ x: this.at.x + rand(-4, 4), y: this.at.y, z: top, vx: rand(-60, 60), vy: rand(-20, 20), vz: rand(10, 60), gz: 420, life: rand(0.35, 0.55), size: rand(2, 3.5), sizeEnd: 1, colors: ['#ffffff', this.colors[2], this.colors[1]] });
+    const m = this.mon;
+    if (this.front && (this.emberT -= dt) <= 0 && this.age < this.life * 0.8) {
+      this.emberT = 0.04;
+      const a = rand(0, TAU), r = m.radius + 8;
+      this.game.particles.spawn({ x: m.x + Math.cos(a) * r, y: m.y + Math.sin(a) * r * 0.45, z: rand(4, m.bodyZ * 2), vx: -Math.sin(a) * 40, vz: rand(40, 90), life: rand(0.3, 0.5), size: 2, sizeEnd: 1, colors: [this.colors[3] ?? '#fff6c0', this.colors[2], this.colors[1]] });
     }
     return !this.dead && this.age < this.life;
   }
-  height() { const t = this.age / this.life; return this.h * (t < 0.25 ? t / 0.25 : t > 0.7 ? Math.max(0, 1 - (t - 0.7) / 0.3) : 1); }
   draw(ctx) {
-    const h = this.height(), w = this.w, x = Math.round(this.at.x), y = Math.round(this.at.y);
-    if (h < 2) return;
+    const m = this.mon, t = this.age / this.life, grow = Math.min(1, this.age / 0.15), a = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
+    const R = (m.radius + 8) * (0.6 + 0.4 * grow), H = (m.headZ ?? 30) + 6;
+    ctx.save(); ctx.globalAlpha *= a;
+    for (let i = 0; i < this.n; i++) {
+      const k = i / this.n, ang = this.age * this.spin + k * TAU * 2, sn = Math.sin(ang);
+      if (this.front !== sn > 0) continue;
+      const z = ((k + this.age * 0.8) % 1) * H * 0.75;
+      drawFlame(ctx, m.x + Math.cos(ang) * R, m.y - m.z + sn * R * 0.45 - z, this.front ? 1 : 2, this.age + i * 0.17, this.colors);
+    }
+    ctx.restore();
+  }
+}
+export function spawnFireSwirl(g, mon, o) { g.spawn(new FireSwirl(g, mon, o, false)); g.spawn(new FireSwirl(g, mon, o, true)); }
+
+// ── A column of water (Water Pledge's pillar under the foe, Water Spout's jet up from the user): wavy edges, light
+// streaks racing up it, a white foam crown spraying droplets at the top and a splash at its foot. The back layer is
+// the solid column behind the Pokémon; the front layer a see-through veil of it and the crown, so the one inside
+// stays in view. `z` lifts its foot (Water Spout starts above the user's head).
+export class WaterColumn extends Effect {
+  constructor(game, at, o = {}, front = true) {
+    super(front ? 'air' : 'ground', o.life ?? 0.6);
+    Object.assign(this, { game, at, front, w: o.w ?? 12, h: o.h ?? 80, z: o.z ?? 0, colors: o.colors ?? ['#1a3a7a', '#3a8ae8', '#9fd8ff'], sprayT: 0 });
+  }
+  height() { const t = this.age / this.life; return this.h * (t < 0.18 ? t / 0.18 : t > 0.65 ? Math.max(0, 1 - (t - 0.65) / 0.35) : 1); }
+  update(dt) {
+    this.age += dt;
+    if (this.front && (this.sprayT -= dt) <= 0 && this.age < this.life * 0.65) {
+      this.sprayT = 0.025;
+      const top = this.z + this.height();
+      for (let i = 0; i < 3; i++) this.game.particles.spawn({ x: this.at.x + rand(-this.w, this.w), y: this.at.y, z: top, vx: rand(-70, 70), vy: rand(-20, 20), vz: rand(20, 90), gz: 420, life: rand(0.4, 0.6), size: rand(2, 3.5), sizeEnd: 1, colors: ['#ffffff', this.colors[2], this.colors[1]] });
+    }
+    return !this.dead && this.age < this.life;
+  }
+  draw(ctx) {
+    const h = this.height(), x = Math.round(this.at.x), y0 = Math.round(this.at.y - this.z);
+    if (h < 3) return;
     const [dark, main, light] = this.colors;
     ctx.save();
-    ctx.globalAlpha *= 0.85;
-    px(ctx, dark, x - w - 1, y - h, w * 2 + 2, h); px(ctx, main, x - w, y - h, w * 2, h); px(ctx, light, x - w + 2, y - h, 2, h);
-    // The foam crest: white blobs bubbling on top.
-    for (let i = -2; i <= 2; i++) { const b = Math.round(3 + Math.abs(Math.sin(this.age * 18 + i)) * 3); px(ctx, dark, x + i * 4 - 3, y - h - b - 1, 6, b + 2); px(ctx, '#ffffff', x + i * 4 - 2, y - h - b, 4, b); }
+    // Body: rows of water, each a little wider or narrower than the last (the wave), streaks racing up.
+    ctx.globalAlpha *= this.front ? 0.35 : 0.95;
+    for (let r = 0; r < h; r += 2) {
+      const half = Math.round(this.w * (1 + 0.18 * Math.sin(r * 0.35 - this.age * 22))), y = y0 - r - 2;
+      px(ctx, dark, x - half - 1, y, half * 2 + 2, 2);
+      px(ctx, main, x - half, y, half * 2, 2);
+      for (const sx of [-0.55, 0, 0.45]) if (((r + this.age * 160 + sx * 40) % 14) < 5) px(ctx, light, x + Math.round(sx * half) - 1, y, 2, 2);
+      px(ctx, '#ffffff', x - half, y, 1, 2); px(ctx, '#ffffff', x + half - 1, y, 1, 2);
+    }
+    ctx.restore();
+    ctx.save();
+    // The foam crown, bubbling.
+    if (this.front || this.z > 0) for (let i = -2; i <= 2; i++) {
+      const b = Math.round(4 + Math.abs(Math.sin(this.age * 18 + i * 1.7)) * 4), bx = x + i * Math.round(this.w * 0.55), by = y0 - h - b + 2;
+      px(ctx, dark, bx - 4, by - 1, 8, b + 2); px(ctx, '#ffffff', bx - 3, by, 6, b); px(ctx, light, bx - 3, by + b - 2, 6, 2);
+    }
+    // A splash ring round its foot.
+    if (!this.front && this.z === 0) { ctx.globalAlpha *= 0.7; ctx.beginPath(); ctx.ellipse(x, y0, this.w + 10, (this.w + 10) * 0.4, 0, 0, TAU); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke(); }
+    ctx.restore();
+  }
+}
+export function spawnWaterColumn(g, at, o) { if (!o.z) g.spawn(new WaterColumn(g, at, o, false)); g.spawn(new WaterColumn(g, at, o, true)); }
+
+// ── Winds whirling round a point (Wildbolt Storm's storm round the user): outlined arcs of wind at several radii and
+// heights, circling fast.
+export class WindSwirl extends Effect {
+  constructor(at, o = {}) {
+    super('air', o.life ?? 0.6);
+    Object.assign(this, { at, r0: o.r0 ?? 30, r1: o.r ?? 70, colors: o.colors ?? ['#4a7ab0', '#ffffff'], n: o.n ?? 5, spin: o.spin ?? 12 });
+  }
+  draw(ctx) {
+    const t = this.age / this.life, a = t < 0.15 ? t / 0.15 : t > 0.7 ? (1 - t) / 0.3 : 1, [dark, light] = this.colors;
+    ctx.save(); ctx.globalAlpha *= a; ctx.lineCap = 'round';
+    for (let i = 0; i < this.n; i++) {
+      const r = this.r0 + (this.r1 - this.r0) * (i / Math.max(1, this.n - 1)) * (0.7 + 0.3 * t), a0 = this.age * this.spin * (i % 2 ? 1 : 0.8) + i * 2.1, z = 8 + (i % 3) * 10;
+      for (const [w, c] of [[3.2, dark], [1.5, light]]) { ctx.beginPath(); ctx.ellipse(this.at.x, this.at.y - z, r, r * 0.4, 0, a0, a0 + 1.3); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(); }
+    }
     ctx.restore();
   }
 }
@@ -798,5 +878,12 @@ Object.assign(MISSILE_SHAPES, {
   },
 });
 UPRIGHT.add('slab');
+// Armor Cannon: one of Armarouge's own armour pieces flung as a flaming shot — a red plate with a gold rim, fire
+// streaming off its back.
+MISSILE_SHAPES.armorFlame = (ctx, R, G, B, t) => {
+  ctx.save(); ctx.rotate(-Math.PI / 2); drawFlame(ctx, 0, -3, 1, t, FIRE_COLORS); ctx.restore();
+  ctx.rotate(Math.sin(t * 20) * 0.3);
+  px(ctx, OUT, -6, -7, 12, 14); px(ctx, '#f0c040', -5, -6, 10, 12); px(ctx, '#d8302a', -4, -5, 8, 10); px(ctx, '#ff8a6a', -4, -5, 3, 4); px(ctx, '#f0c040', -1, -2, 2, 4);
+};
 UPRIGHT.add('heart'); UPRIGHT.add('bubble'); UPRIGHT.add('apple'); UPRIGHT.add('mouse'); UPRIGHT.add('salt'); UPRIGHT.add('hoopa'); UPRIGHT.add('dreamBubble'); UPRIGHT.add('bag'); UPRIGHT.add('shout');
 export { rgbStr };

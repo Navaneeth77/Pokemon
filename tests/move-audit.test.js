@@ -69,8 +69,11 @@ test('storm moves spin up a funnel instead of a light column', () => {
     assert.ok(steps.some(s => s.vortex), `${id} has a funnel`);
     assert.ok(!steps.some(s => s.pillar), `${id} has no light column`);
   }
-  for (const id of ['fireSpin', 'sandTomb', 'leafTornado']) assert.ok(MOVES[id].land.some(s => s.vortex), `${id} spirals round the foe`);
-  for (const id of ['twister', 'wildboltStorm', 'sandsearStorm', 'springtideStorm']) assert.ok(MOVES[id].windup.some(s => s.vortex), `${id} spins round the user`);
+  for (const id of ['sandTomb', 'leafTornado']) assert.ok(MOVES[id].land.some(s => s.vortex), `${id} spirals round the foe`);
+  for (const id of ['twister', 'sandsearStorm', 'springtideStorm']) assert.ok(MOVES[id].windup.some(s => s.vortex?.toward), `${id} sends a twister at the foe`);
+  assert.ok(MOVES.wildboltStorm.windup.some(s => s.cloud) && MOVES.wildboltStorm.windup.some(s => s.windSwirl), 'Wildbolt Storm: a thundercloud and whirling winds');
+  assert.ok(MOVES.fireSpin.land.some(s => s.fireSwirl), 'Fire Spin: a ring of fire round the foe');
+  assert.ok(MOVES.waterSpout.seq.steps.some(s => s.geyser && s.where === 'user') && MOVES.waterSpout.seq.steps.some(s => s.meteors?.splash), 'Water Spout: a jet up, rain down');
 });
 
 test('thrown objects look like what is thrown, and are still their own Shot', () => {

@@ -729,8 +729,8 @@ Object.assign(MOVE_ANIMS, {
 // No shake, flash or pause is added.
 const funnel = (dark, main, light, o = {}) => ({ colors: [dark, main, light], ...o });
 const FUNNEL = {
-  wind: funnel('#2a4a6a', '#cfeaff', W, { bits: W, r0: 14, r: 36, height: 96, bands: 7 }),
-  coldWind: funnel('#1f4a4a', '#9fe8c8', W, { bits: '#e8fff6', r0: 14, r: 40, height: 96, bands: 7 }),
+  wind: funnel('#3a5a7a', '#bcd8ec', W, { bits: '#8a7a60', r0: 10, r: 40, height: 104, spin: 10 }),
+  coldWind: funnel('#1f4a4a', '#9fe8c8', W, { bits: '#e8fff6', r0: 10, r: 40, height: 100, spin: 10 }),
   fire: funnel('#5a1a08', '#ff7a2a', '#ffe08a', { bits: '#fff0a0', r0: 18, r: 26, height: 50 }),
   magma: funnel('#4a1206', '#ff5a1a', '#ffd060', { bits: '#ffe08a', r0: 14, r: 34, height: 86, bands: 7 }),
   sand: funnel('#4a3418', '#d8b070', '#fff0c8', { bits: '#8a6630', r0: 12, r: 28, height: 64 }),
@@ -775,7 +775,7 @@ const BLAZE = ['#5a1a08', '#ff7a2a', '#ffe08a'];
 Object.assign(MOVE_ANIMS, {
   // Trapping moves: the shot lands and its element spirals round the foe.
   // Fire Spin: a ring of fire whirls round the foe, trapping it.
-  fireSpin: thrown('flame', [255, 130, 50], { vortex: { life: 0.8, ...FUNNEL.fire }, blaze: { on: 'target', life: 0.7, r: 20, h: 30, n: 8, colors: BLAZE }, mark: 'scorch', markSize: 18 }, { gather: [W, '#ffb070', '#ff5a2a'] }),
+  fireSpin: thrown('flame', [255, 130, 50], { fireSwirl: { life: 0.9, n: 12, spin: 8 }, mark: 'scorch', markSize: 18 }, { gather: [W, '#ffb070', '#ff5a2a'] }),
   sandTomb: thrown('sandClump', [216, 176, 112], { vortex: { life: 0.8, ...FUNNEL.sand }, fx: 'dust', n: 12, mark: 'fracture', markSize: 18 }, { scale: 1.2 }),
   leafTornado: thrown('leafSpiral', [108, 198, 68], { vortex: { life: 0.8, ...FUNNEL.leaf }, fx: 'leaves', n: 14 }, { scale: 1, gather: [W, '#c8ff8a', '#3f9a3a'] }),
   // Inferno: an intense fire that engulfs the foe — flames lick up all round it (no funnel).
@@ -819,12 +819,13 @@ unPillar('makeItRain', { fx: 'glitter', n: 16 });
 look('makeItRain', { seq: { ...MOVE_ANIMS.makeItRain.seq, steps: [...MOVE_ANIMS.makeItRain.seq.steps, { at: 0.12, toss: { n: 7, style: 'coin', rgb: [242, 194, 28], scale: 1.1, spread: 28, dur: 0.34 } }] } });
 look('scorchingSands', { seq: { ...MOVE_ANIMS.scorchingSands.seq, steps: [...MOVE_ANIMS.scorchingSands.seq.steps, { at: 0.2, toss: { n: 4, style: 'bomb', rgb: [232, 176, 96], scale: 0.8, spread: 16, dur: 0.3 } }] } });
 // Storms that blow round the user (the same area hit): a funnel spins up as the wave builds.
-// Two tall, narrow twisters spin up either side of the user and drift outward with the wave, so the user stays in view.
-const ownStorm = (id, vortex) => look(id, { windup: [...(MOVE_ANIMS[id]?.windup ?? []), ...[-1, 1].map(s => ({ at: 0.02, vortex: { life: 0.6, r0: 5, r: 16, height: 84, ...vortex, offset: [s * 30, 2], drift: [s * 70, 0] }, where: 'user' }))] });
-ownStorm('twister', funnel('#2a1a6a', '#8a6aff', '#e8e0ff', { bits: '#c8ff8a' }));
-ownStorm('wildboltStorm', funnel('#3a2a8a', '#fff27a', W, { bits: W }));
+// A twister whipped up beside the user tears across the area at the foe (the user stays in view beside it).
+const ownStorm = (id, vortex) => look(id, { windup: [...(MOVE_ANIMS[id]?.windup ?? []), { at: 0.02, vortex: { life: 0.62, r0: 6, r: 24, height: 76, spin: 11, toward: 130, ...vortex }, where: 'user' }] });
+ownStorm('twister', funnel('#2a1a6a', '#9a7aff', '#e8e0ff', { bits: '#8ad84f' }));
 ownStorm('sandsearStorm', funnel('#5a2a10', '#e0a050', '#fff0c8', { bits: '#ffb070' }));
 ownStorm('springtideStorm', funnel('#7a2a6a', '#ffb0d0', W, { bits: W }));
+// Wildbolt Storm: a thundercloud gathers over the user, winds whirl round it and lightning lashes the area and the foe.
+look('wildboltStorm', { windup: [...(MOVE_ANIMS.wildboltStorm?.windup ?? []), { at: 0, cloud: { life: 0.75 }, where: 'user' }, { at: 0.02, windSwirl: { r0: 28, r: 84, n: 6, colors: ['#5a4a10', '#fff6b0'], life: 0.6 }, where: 'user' }] });
 // Contact moves that roll, charge or crush: the same action with the look of the move.
 // Afterimages trail it once it is moving (not on the spot before it sets off).
 const rollIn = (type, colors, o = {}) => ({ ...strike(colors, { ...(o.anim && { anim: o.anim }), ...o.melee }), windup: [...windup(type, { until: o.until ?? 0.2, r: o.r ?? 22 }), { at: (o.until ?? 0.2) * 0.6, afterimage: { n: 3, color: EL[type].colors[1] } }] });
@@ -892,7 +893,7 @@ Object.assign(MOVE_ANIMS, {
   firePledge: thrown('flame', [255, 130, 50], { blaze: { on: 'target', life: 0.5, r: 18, h: 48, n: 7, colors: BLAZE }, fx: 'flames', n: 14, mark: 'scorch', markSize: 22 }, { scale: 1.3 }),
   grassPledge: thrown('seed', [120, 200, 80], { spikes: { n: 7, style: 'vine', spread: 18, life: 0.6 }, fx: 'leaves', n: 16, mark: 'leaves', markSize: 22 }, { scale: 1.3 }),
   // Water Pledge: a geyser of water erupts under the foe.
-  waterPledge: thrown('drop', [90, 160, 255], { geyser: { h: 70, life: 0.55 }, fx: 'splash', mark: 'wet', markSize: 22 }, { scale: 1.6 }),
+  waterPledge: thrown('drop', [90, 160, 255], { geyser: { h: 78, w: 13, life: 0.6 }, fx: 'splash', mark: 'wet', markSize: 22 }, { scale: 1.6 }),
   blueFlareAtk: thrown('fireball', [90, 150, 255], { vortex: { life: 0.9, ...funnel('#0a1a4a', '#3a8aff', '#d8f0ff', { bits: '#ffffff', r0: 12, r: 32, height: 90 }) }, burst: { colors: [W, '#9fd8ff', '#3a6aff'], n: 26, up: 130 }, mark: 'scorch', markSize: 28 }, { scale: 1.8, gather: [W, '#9fd8ff', '#3a6aff'] }),
   // Raging Fury: flames burst round the user as it rampages, then the fire flies.
   ragingFury: { ...thrown('fireball', [255, 110, 40], { fx: 'flames', n: 24, mark: 'scorch', markSize: 26, burst: { colors: [W, '#ffb070', '#ff5a2a'], n: 20, up: 120 } }, { scale: 1.6 }),
@@ -955,7 +956,7 @@ addSteps('relicSong', [{ at: 0.05, anim: 'Rotate', icons: { kind: 'note', on: 'u
 addSteps('sparklingAria', [{ at: 0.05, icons: { kind: 'note', on: 'user', n: 2, color: '#9fd8ff', stagger: 0.1 } }, { at: 0.2, icons: { kind: 'bubble', n: 2 } }]);
 // Revelation Dance: Oricorio dances, feathers of its style's colour flying.
 addSteps('revelationDance', [{ at: 0, anim: 'Rotate', orbit: { colors: [W, '#ffd070', '#ff9a3a'], until: 0.25, r: 24 } }, { at: 0.1, icons: { kind: 'feather', on: 'user', n: 2, color: '#ffd070' } }]);
-addSteps('fieryDance', [{ at: 0, anim: 'Rotate', vortex: { life: 0.7, ...funnel('#5a1a08', '#ff7a2a', '#ffe08a', { bits: '#fff0a0', r0: 18, r: 30, height: 40 }) }, where: 'user' }]);
+addSteps('fieryDance', [{ at: 0, anim: 'Rotate', fireSwirl: { on: 'user', life: 0.7, n: 10, spin: 9 } }]);
 // Petal Blizzard: a storm of petals flung out all round the user.
 addSteps('petalBlizzardAtk', [{ at: 0.04, fling: { r: 90, n: 28, life: 0.6 }, where: 'user' }, { at: 0.12, fling: { r: 70, n: 18, life: 0.5 }, where: 'user' }]);
 
@@ -1036,7 +1037,7 @@ areaFx('coreEnforcer', [{ at: 0, orbit: { colors: [W, '#9fffc8', '#3fd07a'], unt
 // Avalanche: ice comes crashing down round the user as the blow lands (in the wind-up, so it lands on the hit).
 areaFx('avalanche', [{ at: 0, meteors: { n: 6, style: 'crystal', spread: 50, dur: 0.21, stagger: 0.002, rgb: [220, 245, 255] }, where: 'user' }], [{ at: 0.02, fx: 'ice', burst: { colors: [W, '#e8f6ff', '#4a7ab0'], n: 16, up: 60 } }]);
 // Wildbolt Storm: bolts strike a ring round the user as its storm whips up.
-areaFx('wildboltStorm', [{ at: 0.1, lightning: { n: 3, width: 3, branches: 4, ring: 60 } }]);
+areaFx('wildboltStorm', [{ at: 0.1, lightning: { n: 3, width: 3, branches: 4, ring: 64 } }, { at: 0.18, lightning: { n: 2, width: 3, branches: 4, ring: 40 } }, { at: 0.22, lightning: { n: 1, width: 5, branches: 6 } }]);
 // Springtide Storm's love: hearts over the foe when it is hit.
 areaFx('springtideStorm', [], [{ at: 0.02, icons: { kind: 'heart', n: 2 } }]);
 // Beams keep their beam, in the colours of the description; things that fly beside them are drawn only.
@@ -1044,7 +1045,8 @@ look('auroraBeam', { beam: { colors: ['#ff7ad0', '#9fffe0', '#fffbe0'], chargeCo
 look('prismaticLaser', { beam: { colors: ['#a060ff', '#60e0ff', '#ffffff'], chargeColors: [W, '#60e0ff', '#ff7ad0'] }, impact: [{ at: 0, burst: { colors: ['#ff7ad0', '#60e0ff', '#fff27a', '#a060ff'], n: 22, up: 90 }, fx: 'glitter', n: 12 }] });
 look('twinBeam', { impact: [{ at: 0.06, beam: { colors: ['#c040a0', '#ff8ad0', W], width: 7, life: 0.25 } }, { at: 0.06, rings: { colors: [W, '#ff8ad0'], r: 30 } }] });
 look('bubbleBeam', { beam: { colors: ['#3a8ae8', '#bfeaff', '#ffffff'] }, windup: [{ at: 0.35, trail: { kind: 'bubble', n: 8, travel: 0.25, life: 0.55 } }], impact: [{ at: 0, icons: { kind: 'bubble', n: 4, spread: 26, rise: 20 } }, { at: 0.05, fx: 'splash' }] });
-look('armorCannon', { windup: [{ at: 0.45, volleyFx: { style: 'armor', n: 4, gap: 0.06, dur: 0.25, rgb: [255, 120, 40], scale: 1.3, spread: 16 } }] });
+// Armor Cannon: Armarouge fires its own armour pieces as flaming shots — they stream along the beam while it fires.
+look('armorCannon', { windup: [{ at: 0.55, volleyFx: { style: 'armorFlame', n: 6, gap: 0.07, dur: 0.16, rgb: [255, 120, 40], scale: 1.2, spread: 3 } }] });
 // Gear Grind keeps its strike; the two gears it throws fly in with the blows.
 merge('gearGrind', { windup: [{ at: 0.05, volleyFx: { style: 'gear', n: 2, gap: 0.14, dur: 0.18, rgb: [185, 194, 204], scale: 1, spread: 4 } }] });
 
@@ -1216,7 +1218,9 @@ for (const [id, c] of [['selfDestruct', ['#8a8070', '#5a5048']], ['mistyExplosio
 // Water Spout: water erupts from the user and comes down on the foe.
 {
   const r = MOVE_ANIMS.waterSpout, hitAt = r.seq.steps.find(st => st.hit).at;
-  look('waterSpout', { seq: { ...r.seq, steps: [...r.seq.steps.map(({ pillar, ...st }) => st), { at: 0.05, geyser: { h: 80, life: 0.5 }, where: 'user' }, { at: hitAt - 0.3, meteors: { n: 5, style: 'drop', spread: 20, dur: 0.3, stagger: 0, rgb: [90, 160, 255], scale: 1.4 } }] } });
+  // A jet of water bursts up from above the user's head, then comes down on the foe as a heavy rain of water.
+  look('waterSpout', { seq: { ...r.seq, steps: [...r.seq.steps.map(({ pillar, ...st }) => st), { at: 0.05, geyser: { h: 160, w: 7, life: 0.45 }, where: 'user' },
+    { at: hitAt - 0.3, meteors: { n: 12, style: 'drop', spread: 30, dur: 0.26, stagger: 0.004, rgb: [90, 160, 255], scale: 1.6, splash: true } }] } });
 }
 
 // Projectiles that were already their own recipes: the same throw, timing and hit, drawn as what is thrown, with the
